@@ -1,0 +1,36 @@
+{
+  "name": "agent-field-trip",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "simulate": "tsx apps/simulator/src/main.ts",
+    "simulate:batch": "tsx apps/simulator/src/batch.ts",
+    "server:dev": "tsx apps/server/src/index.ts",
+    "web:dev": "vite --config apps/web/vite.config.ts",
+    "web:build": "vite build --config apps/web/vite.config.ts",
+    "web:preview": "vite preview --config apps/web/vite.config.ts"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "latest",
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "@vitejs/plugin-react": "latest",
+    "fast-check": "latest",
+    "tsx": "latest",
+    "typescript": "latest",
+    "vite": "latest",
+    "vitest": "latest"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.3.0",
+    "better-sqlite3": "^13.0.2",
+    "fastify": "^5.11.0",
+    "react": "latest",
+    "react-dom": "latest",
+    "zod": "^4.4.3"
+  }
+}

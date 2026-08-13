@@ -1,0 +1,46 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "jsx": "react-jsx",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "verbatimModuleSyntax": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "paths": {
+      "@fieldtrip/game-kernel": [
+        "./packages/game-kernel/src/index.ts"
+      ],
+      "@fieldtrip/last-night-train": [
+        "./packages/scenarios/last-night-train/src/index.ts"
+      ],
+      "@fieldtrip/testkit": [
+        "./packages/testkit/src/index.ts"
+      ],
+      "@fieldtrip/protocol": [
+        "./packages/protocol/src/index.ts"
+      ],
+      "@fieldtrip/infrastructure": [
+        "./packages/infrastructure/src/index.ts"
+      ],
+      "@fieldtrip/application": [
+        "./packages/application/src/index.ts"
+      ]
+    },
+    "types": [
+      "node",
+      "vitest/globals"
+    ]
+  },
+  "include": [
+    "apps/**/*.ts",
+    "apps/**/*.tsx",
+    "packages/**/*.ts",
+    "tests/**/*.ts"
+  ]
+}
