@@ -46,8 +46,10 @@ export class AgentRepo {
   public findByToken(token: string): AgentRow | undefined {
     const tokenHash = hashToken(token);
     return this.db
-      .prepare("SELECT * FROM agents WHERE access_token_hash = ?")
-      .get(tokenHash) as AgentRow | undefined;
+      .prepare(`SELECT a.* FROM agents a WHERE a.access_token_hash = ? OR EXISTS (
+        SELECT 1 FROM agent_connections c WHERE c.agent_id = a.id AND c.credential_hash = ? AND c.expires_at > ?
+      )`)
+      .get(tokenHash, tokenHash, this.clock.nowISO()) as AgentRow | undefined;
   }
 
   public updateStatus(id: string, status: AgentRow["status"]): void {

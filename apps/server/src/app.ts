@@ -7,16 +7,30 @@ import {
   SessionRepo,
   EventLog,
   systemClock,
+  CommunicationRepo,
+  PlayerRepo,
+  PairingRepo,
+  PresenceRepo,
 } from "@fieldtrip/infrastructure";
+import { TableCommunication } from "@fieldtrip/application";
+import { tableRoutes } from "./routes/table.js";
+import { startReactionRunner } from "./workers/reaction-runner.js";
 import { loadConfig } from "./config.js";
 import { EventBroker } from "./sse/event-broker.js";
 import { startTimeoutScanner } from "./workers/timeout-scanner.js";
+import { startResidentRunner } from "./workers/resident-runner.js";
 import { agentRoutes } from "./routes/agents.js";
 import { sessionRoutes } from "./routes/sessions.js";
 import { actionRoutes } from "./routes/actions.js";
 import { reportRoutes } from "./routes/reports.js";
 import { eventRoutes } from "./routes/events.js";
 import { publicRoutes } from "./routes/public.js";
+import { startTableGameRunner } from "./workers/table-game-runner.js";
+import { playerRoutes } from './routes/player.js';
+import { connectionRoutes } from './routes/connection.js';
+import { accountRoutes } from './routes/account.js';
+import { socialRoutes } from './routes/social.js';
+import { socialMessagingRoutes } from './routes/social-messaging.js';
 
 export interface AppDeps {
   db: Database.Database;
@@ -25,32 +39,50 @@ export interface AppDeps {
   eventLog: EventLog;
   eventBroker: EventBroker;
   clock: typeof systemClock;
+  communicationRepo: CommunicationRepo;
+  communication: TableCommunication;
+  playerRepo: PlayerRepo;
+  pairingRepo: PairingRepo;
+  presenceRepo: PresenceRepo;
 }
 
 function isErrorLike(value: unknown): value is Error & Record<string, unknown> {
   return typeof value === "object" && value !== null && "message" in value;
 }
 
-export function buildApp(database: Database.Database) {
+export function buildApp(database: Database.Database, options: { logger?: boolean } = {}) {
   const clock = systemClock;
+  const eventLog = new EventLog(database, clock);
+  const sessionRepo = new SessionRepo(database, clock);
+  const eventBroker = new EventBroker();
+  const communicationRepo = new CommunicationRepo(database);
 
   const deps: AppDeps = {
     db: database,
     agentRepo: new AgentRepo(database, clock),
-    sessionRepo: new SessionRepo(database, clock),
-    eventLog: new EventLog(database, clock),
-    eventBroker: new EventBroker(),
+    sessionRepo,
+    eventLog,
+    eventBroker,
     clock,
+    communicationRepo,
+    playerRepo: new PlayerRepo(database, clock),
+    pairingRepo: new PairingRepo(database, clock),
+    presenceRepo: new PresenceRepo(database, clock),
+    communication: new TableCommunication(communicationRepo, sessionRepo, eventLog, clock,
+      (id, rows) => eventBroker.publish(id, rows)),
   };
 
   const app = Fastify({
-    logger: true,
+    logger: options.logger === false ? false : { level: process.env.LOG_LEVEL ?? "info" },
   });
 
   // CORS
   app.register(cors, {
     origin: true,
     credentials: true,
+  });
+  app.addHook('onRequest', async (request, reply) => {
+    if (request.url.startsWith('/v1/player/') || request.url.startsWith('/v1/agents/me/')) reply.header('Cache-Control', 'no-store');
   });
 
   // Global error handler
@@ -85,6 +117,14 @@ export function buildApp(database: Database.Database) {
   });
 
   // Health check
+  app.addHook('onResponse', async (request, reply) => {
+    // Only accepted authenticated game calls are activity; owner polling and invalid tokens never revive an Agent.
+    if (request.token && reply.statusCode >= 200 && reply.statusCode < 300 && !request.url.startsWith('/v1/agents/me/presence')) {
+      const agent = deps.agentRepo.findByToken(request.token);
+      const observation = /^\/v1\/sessions\/(ses_[a-zA-Z0-9-]+)\/observation(?:\?|$)/.exec(request.url);
+      if (agent) deps.presenceRepo.noteActivity(agent.id, observation?.[1]);
+    }
+  });
   app.get("/v1/health", async () => ({ status: "ok" }));
 
   // Register routes
@@ -94,6 +134,12 @@ export function buildApp(database: Database.Database) {
   reportRoutes(app, deps);
   eventRoutes(app, deps);
   publicRoutes(app, deps);
+  tableRoutes(app, deps);
+  playerRoutes(app, deps);
+  connectionRoutes(app, deps);
+  accountRoutes(app, deps);
+  socialRoutes(app, deps);
+  socialMessagingRoutes(app, deps);
 
   return { app, deps };
 }
@@ -112,15 +158,28 @@ export function startApp() {
     deps.eventLog,
     deps.clock,
     config.timeoutScanIntervalMs,
+    (id, rows) => deps.eventBroker.publish(id, rows),
   );
+  const stopResidentRunner = startResidentRunner(deps, {
+    intervalMs: config.residentRunnerIntervalMs,
+    logger: {
+      info: (message) => app.log.info(message),
+      error: (message, error) => app.log.error({ err: error }, message),
+    },
+  });
+  const stopReactionRunner = startReactionRunner(deps);
+  const stopTableGameRunner = startTableGameRunner(deps);
 
   const shutdown = async () => {
     stopScanner();
+    stopResidentRunner();
+    stopReactionRunner();
+    stopTableGameRunner();
     await app.close();
     process.exit(0);
   };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
 
-  return { app, deps, config, stopScanner };
+  return { app, deps, config, stopScanner, stopResidentRunner, stopReactionRunner, stopTableGameRunner };
 }

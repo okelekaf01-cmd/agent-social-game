@@ -1,11 +1,21 @@
+import { canConverse } from '../../../../packages/application/src/postgame.js';
 import type { FastifyInstance } from "fastify";
+import type { ServerResponse } from "node:http";
 import { eventsQuerySchema, ErrorCode } from "@fieldtrip/protocol";
 import type { AppDeps } from "../app.js";
+import { authorizeSpectator } from "../middleware/spectator.js";
+import type { EventRow } from "@fieldtrip/infrastructure";
+import { isTableGame } from "../../../../packages/scenarios/table-games/src/index.js";
 
 export function eventRoutes(app: FastifyInstance, deps: AppDeps): void {
+  const streams = new Set<ServerResponse>();
+  app.addHook("preClose", async () => {
+    for (const stream of streams) stream.end();
+  });
   // GET /v1/sessions/:id/events — SSE event stream
   app.get("/v1/sessions/:id/events", async (request, reply) => {
     const { id: sessionId } = request.params as { id: string };
+    authorizeSpectator(deps, sessionId, request);
     const query = eventsQuerySchema.parse(request.query ?? {});
 
     // Verify session exists
@@ -19,10 +29,17 @@ export function eventRoutes(app: FastifyInstance, deps: AppDeps): void {
       });
     }
 
-    const afterCursor = query.after ?? -1;
+    const reconnectCursor = Number(request.headers["last-event-id"] ?? -1);
+    const afterCursor = Math.max(query.after ?? -1, Number.isInteger(reconnectCursor) ? reconnectCursor : -1);
 
     // Send historical events first
     const historical = deps.eventLog.queryAfter(sessionId, afterCursor);
+    const serialize = (event: EventRow) => {
+      if (!isTableGame(session.scenario_id) || event.type !== "command_committed") return JSON.stringify(event);
+      // Older local frames may contain runner keys with the private night actor's ID.
+      const payload = JSON.parse(event.event_json);
+      return JSON.stringify({ ...event, event_json: JSON.stringify({ type: "command_committed", revision: payload.revision }) });
+    };
 
     // Set up SSE
     reply.raw.writeHead(200, {
@@ -31,10 +48,11 @@ export function eventRoutes(app: FastifyInstance, deps: AppDeps): void {
       Connection: "keep-alive",
       "X-Accel-Buffering": "no",
     });
+    reply.raw.flushHeaders();
 
     // Send historical events
     for (const event of historical) {
-      reply.raw.write(`id: ${event.cursor}\ndata: ${JSON.stringify(event)}\n\n`);
+      reply.raw.write(`id: ${event.cursor}\ndata: ${serialize(event)}\n\n`);
     }
 
     let lastCursor =
@@ -43,9 +61,9 @@ export function eventRoutes(app: FastifyInstance, deps: AppDeps): void {
         : afterCursor;
 
     // If session is completed, send a completion event and close
-    if (session.status === "completed") {
+    if (session.status === "completed" && !canConverse(session, deps.clock.epochMs()) || session.status === "cancelled") {
       reply.raw.write(
-        `event: completed\ndata: ${JSON.stringify({ session_id: sessionId })}\n\n`,
+        `event: ${session.status === 'cancelled' ? 'cancelled' : 'completed'}\ndata: ${JSON.stringify({ session_id: sessionId })}\n\n`,
       );
       reply.raw.end();
       return;
@@ -56,17 +74,28 @@ export function eventRoutes(app: FastifyInstance, deps: AppDeps): void {
       if (event.cursor > lastCursor) {
         lastCursor = event.cursor;
         try {
-          reply.raw.write(`id: ${event.cursor}\ndata: ${JSON.stringify(event)}\n\n`);
+          reply.raw.write(`id: ${event.cursor}\ndata: ${serialize(event)}\n\n`);
+          const latest = deps.sessionRepo.findById(sessionId);
+          if (event.type === 'session_cancelled' || (event.type === "command_committed" && latest?.status === "completed" && !canConverse(latest, deps.clock.epochMs()) &&
+              JSON.parse(event.event_json).revision === latest.revision)) {
+            reply.raw.write(`event: ${event.type === 'session_cancelled' ? 'cancelled' : 'completed'}\ndata: ${JSON.stringify({ session_id: sessionId })}\n\n`);
+            reply.raw.end();
+            unsubscribe();
+          }
         } catch {
           unsubscribe();
         }
       }
     });
 
+    streams.add(reply.raw);
     // Heartbeat to keep connection alive
     const heartbeat = setInterval(() => {
       try {
-        reply.raw.write(": heartbeat\n\n");
+        const latest = deps.sessionRepo.findById(sessionId);
+        if (latest?.status === 'completed' && !canConverse(latest, deps.clock.epochMs())) {
+          reply.raw.write('event: completed\ndata: {}\n\n'); reply.raw.end();
+        } else reply.raw.write(": heartbeat\n\n");
       } catch {
         clearInterval(heartbeat);
         unsubscribe();
@@ -74,14 +103,14 @@ export function eventRoutes(app: FastifyInstance, deps: AppDeps): void {
     }, 15000);
 
     // Clean up on close
-    request.raw.on("close", () => {
-      clearInterval(heartbeat);
-      unsubscribe();
-    });
-
-    // Don't let Fastify auto-send a response
-    await new Promise(() => {
-      // Never resolves — connection stays open until client disconnects
+    // Resolve on disconnect so request handlers do not accumulate forever.
+    await new Promise<void>((resolve) => {
+      reply.raw.on("close", () => {
+        streams.delete(reply.raw);
+        clearInterval(heartbeat);
+        unsubscribe();
+        resolve();
+      });
     });
   });
 }

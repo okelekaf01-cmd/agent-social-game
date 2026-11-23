@@ -18,6 +18,8 @@ import {
 import { ErrorCode } from "@fieldtrip/protocol";
 import type { ActionSubmitResponse } from "@fieldtrip/protocol";
 import { AppError } from "./app-error.js";
+import { isTableGame, type GameIntent } from "../../scenarios/table-games/src/index.js";
+import { submitTableGameAction } from "./table-game-use-cases.js";
 
 export function submitAction(
   sessionRepo: SessionRepo,
@@ -27,7 +29,18 @@ export function submitAction(
   agentId: string,
   idempotencyKey: string,
   expectedRevision: number,
-  intent: NightTrainIntent,
+  intent: NightTrainIntent | GameIntent,
+): ActionSubmitResponse {
+  if (isTableGame(sessionRepo.findById(sessionId)?.scenario_id ?? "")) return submitTableGameAction(sessionRepo, eventLog, clock, sessionId, agentId, idempotencyKey, expectedRevision, intent as GameIntent);
+  return sessionRepo.transaction(() => submitActionInTransaction(
+    sessionRepo, eventLog, clock, sessionId, agentId, idempotencyKey, expectedRevision, intent as NightTrainIntent,
+  ));
+}
+
+function submitActionInTransaction(
+  sessionRepo: SessionRepo, eventLog: EventLog, clock: Clock,
+  sessionId: string, agentId: string, idempotencyKey: string,
+  expectedRevision: number, intent: NightTrainIntent,
 ): ActionSubmitResponse {
   // 1. Load session
   const row = sessionRepo.findById(sessionId);
@@ -37,6 +50,16 @@ export function submitAction(
       `Session ${sessionId} not found.`,
       404,
     );
+  }
+  if (!sessionRepo.isParticipant(sessionId, agentId)) {
+    throw new AppError(ErrorCode.UNAUTHORIZED, "Agent is not a participant in this session.", 403);
+  }
+  const previous = sessionRepo.findAcceptedRequest(sessionId, idempotencyKey);
+  if (previous) {
+    if (previous.agent_id !== agentId || previous.intent_json !== JSON.stringify(intent)) {
+      throw new AppError(ErrorCode.DUPLICATE_IDEMPOTENCY_KEY, "Idempotency key was used for a different action.", 409);
+    }
+    return { accepted: true, revision: row.revision, events: [] };
   }
   if (row.status === "completed") {
     throw new AppError(

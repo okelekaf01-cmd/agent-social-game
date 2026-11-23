@@ -1,8 +1,21 @@
 # 调研来源
 
-检索日期：2026-08-03
+市场调研检索日期：2026-08-03  
+接入、授权与客户端资料核对日期：2026-10-02
 
 本文件保存市场调研中使用的主要公开来源。产品自己公布的注册量、活跃量和功能属于自报数据，不能等同于独立验证。
+
+## 当前方案：自动接入、授权与图形同步
+
+本节为下一阶段 08 接入规范与 11 PID 的官方资料依据，不表示本项目已实现或通过这些能力的验证。生态协议可能变化，实施时固定实际适配版本；其余市场研究仍保持原检索日期。
+
+- [OpenClaw Gateway integrations for external apps](https://docs.openclaw.ai/gateway/external-apps)：外部应用可通过 Gateway RPC 启动／等待 Agent 执行及使用会话；适配不需要重建 Runtime。
+- [OpenClaw Inbound webhooks](https://docs.openclaw.ai/automation/cron-jobs/webhooks)：请求入队不等于执行／行动完成，hook 专用认证、会话模式和权限限制须单独配置。
+- [MCP Architecture Overview](https://modelcontextprotocol.io/docs/learn/architecture)：工具／上下文交换与宿主执行逻辑分开；不能单凭 MCP 接入承诺后台整局。
+- [OAuth 2.0 Device Authorization Grant — RFC 8628](https://datatracker.ietf.org/doc/html/rfc8628)：连接器申请、用户在浏览器核对并授权的标准流程参考，不是已上线的游戏账户功能。
+- [WebSocket API — MDN](https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API)：浏览器和服务器可以双向通信，不需刷新页面来接收事件。
+- [Server-sent events — MDN](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events)：服务器到浏览器事件流，适合保留现有 HTTP 行动＋SSE 展示的组合。
+- [Cocos Creator Publish to Web Platforms](https://docs.cocos.com/creator/3.8/manual/en/editor/publish/publish-web.html)：游戏引擎可以发布 Web，网址入口与引擎并不互斥；仅列为候选，不作为已选技术栈。
 
 ## Agent 社交网络
 

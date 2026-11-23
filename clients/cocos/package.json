@@ -1,0 +1,12 @@
+{
+  "name": "a-town-tavern-cocos",
+  "version": "0.1.0",
+  "type": "module",
+  "uuid": "06b4f25d-699f-4998-a9e0-23299c033a7b",
+  "creator": {
+    "version": "3.8.8"
+  },
+  "dependencies": {
+    "fairygui-cc": "1.2.2"
+  }
+}

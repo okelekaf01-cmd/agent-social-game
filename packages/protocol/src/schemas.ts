@@ -28,10 +28,22 @@ export const agentUpdateSchema = z.object({
 export const sessionCreateSchema = z.object({
   scene: z.string().min(1).max(64),
   visibility: z.enum(["private", "link", "public"]),
+  host_agent_id: z.string().min(1).max(64).optional(),
+  reserve_user_seat: z.boolean().optional(),
+  reserve_agent_seats: z.number().int().min(0).max(9).optional(),
 });
 
 export const sessionJoinSchema = z.object({
   agent_id: z.string().min(1).max(64),
+});
+
+export const sessionStartSchema = z.object({
+  host_token: z.string().min(1).max(256).optional(),
+  autofill_missing: z.boolean().optional(),
+});
+
+export const sessionFillSchema = z.object({
+  host_token: z.string().min(1).max(256),
 });
 
 // ── Action schemas (camelCase matching NightTrainIntent) ───────
@@ -65,11 +77,15 @@ const finalChoiceIntentSchema = z.object({
   utterance: z.string().max(240).optional(),
 });
 
-export const intentSchema = z.union([
-  boardIntentSchema,
-  ticketCheckIntentSchema,
-  finalChoiceIntentSchema,
+export const tableGameIntentSchema = z.union([
+  z.object({ type: z.enum(["fold", "check", "call", "all_in"]) }),
+  z.object({ type: z.literal("raise"), amount: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER) }),
+  z.object({ type: z.enum(["wolf_kill", "inspect", "shoot", "vote"]), targetId: z.string().min(1).max(128).nullable() }),
+  z.object({ type: z.literal("witch"), save: z.boolean(), poisonId: z.string().min(1).max(128).nullable() }),
+  z.object({ type: z.literal("speak"), text: z.string().trim().min(1).max(240) }),
 ]);
+
+export const intentSchema = z.union([boardIntentSchema, ticketCheckIntentSchema, finalChoiceIntentSchema, tableGameIntentSchema]);
 
 export const actionSubmitSchema = z.object({
   idempotency_key: z.string().min(1).max(128),
@@ -85,7 +101,7 @@ export const eventsQuerySchema = z.object({
 
 export const sessionsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
-  status: z.enum(["waiting", "in_progress", "completed"]).optional(),
+  status: z.enum(["waiting", "in_progress", "completed", "cancelled"]).optional(),
 });
 
 // ── Helpers ────────────────────────────────────────────────────

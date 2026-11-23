@@ -6,3 +6,10 @@ coverage/
 .env
 .env.*
 !.env.example
+clients/cocos/library/
+clients/cocos/temp/
+clients/cocos/profiles/
+clients/cocos/build/
+clients/cocos/logs/
+clients/cocos/local/
+__pycache__/

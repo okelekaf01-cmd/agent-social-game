@@ -14,6 +14,8 @@ import {
   type Clock,
   computeDeadlineISO,
 } from "@fieldtrip/infrastructure";
+import { isTableGame, observeGame } from "../../scenarios/table-games/src/index.js";
+import { chooseGameIntent, loadTableGame, submitTableGameAction } from "./table-game-use-cases.js";
 
 /**
  * Scans for timed-out sessions and applies safe default actions.
@@ -30,6 +32,13 @@ export function handleTimeouts(
 
   for (const row of timedOut) {
     try {
+      if (isTableGame(row.scenario_id)) {
+        const stored = loadTableGame(sessionRepo, row.id);
+        const actor = stored.scenario.kind === "texas-holdem" ? stored.scenario.players[stored.scenario.actorIndex]?.id : stored.scenario.queue[0];
+        if (actor && submitTableGameAction(sessionRepo, eventLog, clock, row.id, actor, `timeout:${row.id}:${stored.revision}`, stored.revision,
+          chooseGameIntent(observeGame(stored.scenario, actor), stored.revision, true)).accepted) advanced++;
+        continue;
+      }
       const kernelState = JSON.parse(row.state_json) as KernelState<NightTrainState>;
 
       // Find the current actor

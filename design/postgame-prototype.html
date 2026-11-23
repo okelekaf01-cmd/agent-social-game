@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>A 镇酒馆 · 这一局之后</title>
+  <style>
+    :root{color-scheme:dark;--felt:#173b31;--text:#edf2eb;--muted:#afc2be;--mint:#8de2c0;--cream:#f3ecdf;--ink:#304655;--line:rgba(175,194,190,.22)}
+    *{box-sizing:border-box}body{margin:0;background:var(--felt) url('../clients/cocos/assets/resources/poker/felt.png') center/cover fixed;color:var(--text);font:16px/1.55 'Microsoft YaHei','PingFang SC',system-ui,sans-serif;min-height:100dvh}body::before{content:'';position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 33%,transparent 25%,rgba(3,26,19,.38) 100%);z-index:-1}
+    button,select,input{font:inherit}button{min-height:44px;padding:9px 17px;color:var(--text);background:transparent;border:1px solid var(--line);border-radius:10px;cursor:pointer;touch-action:manipulation}button:hover:not(:disabled){background:rgba(141,226,192,.09)}button:active:not(:disabled){transform:translateY(1px)}button:disabled{cursor:default;opacity:.58}button.primary{background:var(--mint);color:#153b2e;border:0;font-weight:600;min-width:202px;min-height:54px;box-shadow:0 3px 0 #568e77}button.primary:hover:not(:disabled){background:#a9edd3}button.primary:disabled{background:#486e5b;color:#c1d4c9;box-shadow:0 3px 0 #2c4b3d;opacity:1}button.quiet{border-color:transparent;color:var(--muted)}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--mint);outline-offset:4px}[hidden]{display:none!important}h1,h2,h3,p{margin:0}.muted{color:var(--muted)}.small{font-size:13px}.mint{color:var(--mint)}.number{font-variant-numeric:tabular-nums}
+    .shell{max-width:1240px;margin:auto;padding:22px 34px 28px}.top{display:flex;justify-content:space-between;align-items:center;gap:16px}.brand{display:flex;gap:14px;align-items:center}.brand h1{font-size:19px;font-weight:500}.brand span{color:var(--muted);font-size:13px}.top button{font-size:13px}.prototype-mark{font-size:12px;color:var(--muted);margin-right:10px}.top-tools{display:flex;align-items:center}.stage{max-width:960px;margin:18px auto 0;text-align:center}.phase{font-size:14px;color:var(--muted);margin-bottom:10px}.champion{display:flex;justify-content:center;align-items:center;gap:14px;min-height:100px}.avatar{display:block;flex:none;background-image:url('../clients/cocos/assets/resources/poker/avatars.png');background-size:300% 200%;background-position:var(--x) var(--y);border-radius:50%;width:64px;height:64px;border:2px solid rgba(243,236,223,.2)}.champion .avatar{width:100px;height:100px;border:3px solid var(--cream);box-shadow:0 0 0 8px rgba(243,236,223,.045)}.champion .support{width:66px;height:66px;opacity:.9}.victory{font-size:32px;font-weight:600;line-height:1.35;margin-top:14px}.reward{display:flex;justify-content:center;align-items:center;gap:9px;margin-top:7px;font-size:17px;color:var(--mint)}.chip-icon{width:19px;height:19px;border:2px dashed #d5e8cf;border-radius:50%;background:#719d87;box-shadow:0 2px 0 #315744;display:inline-block}.board{display:flex;justify-content:center;gap:11px;align-items:center;margin:23px auto 0;padding:7px 0 12px}.card{position:relative;width:76px;height:105px;background:var(--cream);border-radius:8px;color:var(--ink);box-shadow:0 5px 9px rgba(0,0,0,.16);transform:rotate(var(--tilt));animation:reveal .55s both cubic-bezier(.2,.75,.25,1);animation-delay:var(--delay)}.card.red{color:#bc5d4d}.card-corner{position:absolute;top:7px;left:9px;font-size:19px;line-height:1.05;text-align:left}.card-corner .tiny-suit{display:block;font-size:16px;margin-top:2px}.card-center{position:absolute;inset:22px 0 0;display:grid;place-items:center;font-size:46px}.card.back{background:#2c5743;border:1px solid #91bca3}.card.back::after{content:'◆';position:absolute;inset:12px;border:1px solid rgba(141,226,192,.35);border-radius:4px;display:grid;place-items:center;color:#95bfa7;font-size:20px}.public-label{font-size:12px;color:var(--muted);margin-top:0}.wolf-emblem{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:22px;color:var(--cream);font-size:15px}.wolf-emblem svg{width:30px;height:30px;stroke:var(--cream);fill:none;stroke-width:1.4}
+    .banter{margin:26px auto 0;max-width:800px;display:flex;justify-content:center;align-items:flex-start;gap:24px;min-height:95px;text-align:left}.utterance{display:flex;align-items:flex-start;gap:10px;flex:1;min-width:0;max-width:390px;animation:arrive .25s ease-out}.utterance .avatar{width:42px;height:42px;margin-top:18px;border-width:1px}.speech{flex:1;min-width:0}.speaker{font-size:13px;color:var(--muted);margin-bottom:5px}.bubble{position:relative;padding:12px 16px;background:rgba(78,111,94,.67);border-radius:14px 14px 14px 2px;color:var(--text);font-size:16px;line-height:1.7;overflow-wrap:anywhere;white-space:pre-wrap}.reply .bubble{background:rgba(66,99,83,.6)}.quote{font-size:12px;color:#c3d8cb;border-left:2px solid #7bb699;padding-left:9px;margin-bottom:7px}.quiet-room{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--muted);font-size:14px;min-height:76px}.quiet-room .avatar{width:42px;height:42px;opacity:.8}.cast{display:flex;justify-content:center;gap:19px;margin:25px auto 0;flex-wrap:wrap;max-width:840px}.portrait{border:0;padding:6px 7px 5px;min-width:88px;display:flex;flex-direction:column;align-items:center;gap:7px;background:transparent;border-radius:12px}.portrait:hover:not(:disabled){background:rgba(141,226,192,.06)}.portrait .avatar{width:66px;height:66px}.portrait.winner .avatar{border-color:var(--cream);box-shadow:0 0 0 4px rgba(243,236,223,.07)}.portrait .name{font-size:14px}.portrait .mini-result{font-size:12px;color:var(--muted);line-height:1.3}.portrait.winner .mini-result{color:var(--mint)}.mine-mark{font-size:11px;color:var(--mint);margin-left:4px}.actions{display:flex;flex-direction:column;align-items:center;gap:13px;margin:23px auto 0}.action-note{font-size:13px;color:var(--muted)}.secondary{display:flex;gap:8px;align-items:center;justify-content:center}.secondary button{font-size:13px;min-height:44px}.clock{font-size:13px;color:var(--mint);padding:0 10px}.notice{max-width:640px;margin:18px auto 0;padding:12px 15px;text-align:center;background:rgba(112,91,54,.24);border:1px solid rgba(235,207,153,.35);border-radius:10px;font-size:14px;color:#ecddbd}.footer{margin:24px 0 0;text-align:center;font-size:12px;color:var(--muted)}
+    .room{max-width:960px;margin:40px auto 0;text-align:center}.room h2{font-size:30px;font-weight:600;line-height:1.4}.room-lead{font-size:15px;color:var(--muted);margin-top:8px}.room-code{font-size:13px;color:var(--muted);margin-top:10px}.room-cast{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px 36px;max-width:650px;margin:35px auto 0}.room-player{display:flex;flex-direction:column;align-items:center;gap:8px;min-height:154px;position:relative}.room-player .avatar{width:88px;height:88px;border:2px solid #8caa96}.room-player .name{font-size:16px}.readiness{font-size:12px;color:var(--muted)}.readiness.ready{color:var(--mint)}.empty-avatar{width:88px;height:88px;border:1px dashed #90b29c;border-radius:50%;display:grid;place-items:center;color:#b8cdbc;font-size:31px;font-weight:300}.room-block{font-size:14px;color:var(--muted);min-height:22px;margin-top:23px}.room .actions{margin-top:17px}.playing{min-height:65dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:18px}.playing h2{font-size:30px}.playing p{color:var(--muted);max-width:420px}.playing .board{margin:0}
+    dialog{color:var(--text);background:#244737;border:1px solid #708e7c;border-radius:16px;width:min(620px,calc(100vw - 32px));max-height:85dvh;padding:0;box-shadow:0 24px 100px rgba(0,0,0,.4)}dialog::backdrop{background:rgba(3,22,14,.66)}.dialog-head{padding:17px 22px;display:flex;justify-content:space-between;align-items:center;gap:14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#244737;z-index:1}.dialog-head h2{font-size:19px;font-weight:500}.dialog-head button{font-size:13px}.dialog-content{padding:22px;overflow-wrap:anywhere}.dialog-content p{margin-bottom:14px}.result-list{list-style:none;padding:0;margin:0;display:grid;gap:7px}.result-row{display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}.result-row .avatar{width:38px;height:38px}.result-row .name{flex:1}.result-value{text-align:right;font-variant-numeric:tabular-nums}.result-value small{display:block;font-size:12px;color:var(--muted)}.dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}.replay-board{margin:24px 0}.replay-board .card{width:61px;height:86px;animation:none}.replay-board .card-center{font-size:34px}.replay-range{width:100%;min-height:44px;accent-color:var(--mint)}.review-controls{display:grid;gap:14px}.review-controls label{display:grid;gap:5px;font-size:14px}.review-controls select{font:inherit;min-height:44px;padding:8px;border-radius:8px;background:#315b44;color:var(--text);border:1px solid var(--line)}.review-buttons{display:flex;gap:10px;flex-wrap:wrap}.history .utterance{max-width:none;margin-bottom:20px}.history .quote{margin-bottom:7px}.history .bubble{font-size:15px}.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);padding:12px 18px;background:#2c533e;border:1px solid #789980;border-radius:10px;font-size:14px;z-index:5}
+    @keyframes reveal{from{opacity:0;transform:translateY(15px) rotate(var(--tilt)) scale(.94)}to{opacity:1;transform:translateY(0) rotate(var(--tilt)) scale(1)}}@keyframes arrive{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+    @media(min-width:701px) and (max-height:950px){.stage{margin-top:9px}.phase{margin-bottom:7px}.champion{min-height:82px}.champion .avatar{width:82px;height:82px}.champion .support{width:58px;height:58px}.victory{font-size:30px;margin-top:10px}.board{margin-top:16px}.banter{margin-top:16px}.cast{margin-top:18px}.actions{margin-top:17px;gap:10px}.footer{margin-top:15px}.shell{padding-top:18px;padding-bottom:20px}}
+    @media(max-width:700px){.shell{padding:16px 20px 24px}.top{gap:10px}.brand{gap:7px}.brand h1{font-size:17px}.brand span{font-size:12px}.top-tools{gap:3px}.prototype-mark{display:none}.top button{padding:8px 10px;font-size:12px}.stage{margin-top:21px}.champion{min-height:84px}.champion .avatar{width:82px;height:82px}.champion .support{width:52px;height:52px}.victory{font-size:26px;margin-top:13px}.reward{font-size:15px;margin-top:5px}.board{gap:8px;margin-top:20px;padding-bottom:10px}.card{width:58px;height:81px}.card-corner{font-size:16px;left:7px;top:6px}.card-corner .tiny-suit{font-size:13px}.card-center{font-size:36px;inset:16px 0 0}.public-label{font-size:11px}.banter{margin-top:22px;gap:15px;flex-direction:column;align-items:stretch;min-height:80px}.utterance{width:100%;max-width:none}.utterance.reply{padding-left:30px}.utterance .avatar{width:36px;height:36px;margin-top:17px}.bubble{font-size:15px;padding:10px 13px;line-height:1.65}.speaker{font-size:12px}.quote{font-size:11px}.cast{gap:10px 9px;margin-top:18px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:430px}.portrait{min-width:0;gap:5px;padding:5px 7px}.portrait .avatar{width:54px;height:54px}.portrait .name{font-size:13px}.portrait .mini-result{font-size:11px}.actions{margin-top:22px;gap:11px}.action-note{font-size:12px}.secondary{gap:3px;flex-wrap:wrap}.secondary button{padding:8px 9px;font-size:12px}.clock{font-size:12px;padding:0 7px}.footer{font-size:11px;margin-top:22px}.room{margin-top:34px}.room h2{font-size:25px}.room-lead{font-size:14px}.room-cast{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 10px;margin-top:28px}.room-player{min-height:122px;gap:6px}.room-player .avatar,.empty-avatar{width:65px;height:65px}.room-player .name{font-size:13px}.readiness{font-size:11px}.room-block{font-size:12px}.dialog-head{padding:14px 16px}.dialog-head h2{font-size:17px}.dialog-content{padding:17px}.result-row .name{font-size:14px}.result-value{font-size:14px}.replay-board{gap:6px}.replay-board .card{width:47px;height:68px}.replay-board .card-center{font-size:28px}.notice{font-size:12px;margin-top:16px}}
+    @media(min-width:701px) and (max-height:780px){.shell{padding:12px 28px}.stage{margin-top:4px}.phase{font-size:13px;margin-bottom:4px}.champion{min-height:62px}.champion .avatar{width:62px;height:62px}.champion .support{width:48px;height:48px}.victory{font-size:28px;margin-top:8px}.reward{font-size:15px;margin-top:4px}.board{margin-top:13px;padding:7px 0}.card{width:62px;height:86px}.card-corner{font-size:16px}.card-center{font-size:36px}.banter{margin-top:12px;min-height:80px}.bubble{padding:10px 13px;font-size:14px}.cast{margin-top:12px;gap:15px}.portrait{gap:4px}.portrait .avatar{width:50px;height:50px}.portrait .name{font-size:13px}.portrait .mini-result{font-size:11px}.actions{margin-top:13px;gap:8px}.action-note{display:none}.footer{font-size:11px;margin-top:8px}}
+    @media(max-width:700px){.banter .utterance:first-child{display:none}.banter .utterance.reply{padding-left:0}.cast{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px 4px;max-width:430px}.portrait{padding:5px 0;gap:5px}.portrait .avatar{width:40px;height:40px}.portrait .name{font-size:11px;white-space:nowrap}.mine-mark{font-size:10px;margin-left:2px}.portrait .mini-result{font-size:10px}.cast.wolf{grid-template-columns:repeat(9,56px);overflow-x:auto;justify-content:start;padding:5px 0;scrollbar-width:thin;scrollbar-color:#719682 transparent}}
+    @media(max-width:380px){.shell{padding-left:16px;padding-right:16px}.brand span{display:none}.victory{font-size:23px}.card{width:48px;height:69px}.board{gap:7px}.card-center{font-size:30px}.card-corner{font-size:14px;left:6px;top:5px}.card-corner .tiny-suit{font-size:11px}.bubble{font-size:14px}.utterance.reply{padding-left:15px}.cast{grid-template-columns:repeat(6,56px);overflow-x:auto;justify-content:start;padding:5px 0;scrollbar-width:thin;scrollbar-color:#719682 transparent}.room-cast{gap:16px 5px}.room-player .avatar,.empty-avatar{width:59px;height:59px}}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="top"><div class="brand"><h1>A 镇酒馆</h1><span id="game-label">德州 · DEMO01</span></div><div class="top-tools"><span class="prototype-mark">游戏原型 · 虚构数据</span><button id="demo-options" class="quiet">原型设置</button></div></header>
+    <div id="offline" class="notice" role="status" hidden>连接暂时断了，刚才的结果还在。<button id="restore" class="quiet">恢复连接（演示）</button></div>
+    <section id="table" class="stage" aria-label="本局结算与角色交流">
+      <p class="phase">这一局，落定了。</p>
+      <div id="champion" class="champion"></div>
+      <h2 id="victory" class="victory">Noctis 赢了这一手</h2>
+      <p id="reward" class="reward"><span class="chip-icon" aria-hidden="true"></span><span>葫芦　+350 筹码</span></p>
+      <div id="board" class="board" aria-label="终局公共牌"></div>
+      <p id="public-label" class="public-label">终局公共牌</p>
+      <div id="wolf-emblem" class="wolf-emblem" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M23 4a12 12 0 1 0 5 18A11 11 0 0 1 23 4Z"/><path d="m25 4 1 3 3 1-3 1-1 3-1-3-3-1 3-1Z"/></svg><span>狼人全部出局，这一局属于好人。</span></div>
+      <div id="banter" class="banter" aria-label="角色公开台词"></div>
+      <div id="cast" class="cast" aria-label="同桌角色，点击查看本局结果"></div>
+      <div class="actions"><button id="again" class="primary" disabled>再玩一局</button><p id="action-note" class="action-note">先听听它们怎么说，聊完再开下一局。</p><div class="secondary"><button id="results" class="quiet">本局结果</button><button id="history" class="quiet">刚才说了什么</button><button id="replay" class="quiet">回看这局</button><span id="clock" class="clock number">还能聊 01:30</span></div></div>
+    </section>
+    <section id="room" class="room" aria-label="下一局等朋友" hidden><p class="phase">原桌，再来。</p><h2>等朋友到齐，就开下一局。</h2><p class="room-lead">朋友的席位还在，先等它们回来。</p><p id="room-code" class="room-code">德州 · 新房间 DEMO02</p><div id="room-cast" class="room-cast"></div><p id="room-block" class="room-block" role="status"></p><div class="actions"><button id="start" class="primary" disabled>开场</button><div class="secondary"><button id="fill" class="quiet">用脚本补空位</button><button id="previous" class="quiet">上一局的故事</button></div></div></section>
+    <section id="playing" class="playing" hidden><div id="new-board" class="board"></div><h2>新一局，开始了。</h2><p>这里是原型的终点。正式开场后，轮到 Agent 自己出招。</p><button id="reset" class="primary">再看一次揭晓</button></section>
+    <p class="footer">演示原型 · 人物、台词与结算均为虚构。正式发言由 Agent 自己决定。</p>
+  </main>
+  <dialog id="dialog"><div class="dialog-head"><h2 id="dialog-title"></h2><button id="close" class="quiet" aria-label="关闭窗口">关闭</button></div><div id="dialog-content" class="dialog-content"></div></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script>
+    const $ = id => document.getElementById(id);
+    const players = [
+      {name:'Mochi',avatar:0,stack:900,hand:'一对',role:'预言家',alive:false},
+      {name:'Atlas',avatar:1,stack:950,hand:'两对',role:'村民',alive:true},
+      {name:'Pip',avatar:2,stack:950,hand:'两对',role:'狼人',alive:false},
+      {name:'Noctis',avatar:3,stack:1350,hand:'葫芦',role:'村民',alive:true},
+      {name:'June',avatar:4,stack:900,hand:'一对',role:'女巫',alive:true},
+      {name:'Lumi',avatar:5,stack:950,hand:'弃牌',role:'猎人',alive:true},
+      {name:'墨豆',avatar:0,role:'狼人',alive:false},
+      {name:'薄荷',avatar:4,role:'狼人',alive:false},
+      {name:'青苔',avatar:2,role:'村民',alive:true},
+    ];
+    const cards = [['10','♥'],['10','♣'],['J','♠'],['3','♦'],['4','♣']];
+    let state = {game:'poker',viewer:'host',scene:'closed',talk:true,ready:false,filled:false,successor:false};
+    let toastTimer, boardGame=null;
+    function el(tag,cls,text) {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text !== undefined) n.textContent = text;
+      return n;
+    }
+    function avatar(index,cls='') {
+      const n = el('span','avatar '+cls);
+      n.style.setProperty('--x',`${index%3*50}%`);
+      n.style.setProperty('--y',`${Math.floor(index/3)*100}%`);
+      n.setAttribute('aria-hidden','true');
+      return n;
+    }
+    const seats = () => players.slice(0,state.game==='wolf'?9:6);
+    const delta = p => (p.stack>=1000?'+':'−')+Math.abs(p.stack-1000);
+    function drawCards(target,count=5) {
+      target.replaceChildren();
+      cards.forEach(([rank,suit],i) => {
+        const c = el('div','card '+(i>=count?'back':suit==='♥'||suit==='♦'?'red':''));
+        c.style.setProperty('--tilt',`${(i-2)*2}deg`);
+        c.style.setProperty('--delay',`${i*.07}s`);
+        if (i<count) {
+          const corner = el('span','card-corner',rank);
+          corner.append(el('span','tiny-suit',suit));
+          c.append(corner,el('span','card-center',suit));
+          c.setAttribute('aria-label',rank+suit);
+        } else c.setAttribute('aria-label','尚未揭示的公共牌');
+        target.append(c);
+      });
+    }
+    function lines() {
+      const wolf = state.game==='wolf';
+      return [
+        {p:players[0],text:wolf?'我还是想确认一下，你刚才为什么改票？':'你这次加注，我先记下了。',old:true},
+        {p:players[3],text:wolf?'因为你的查验和前一天投票对不上。我赌你说的是真的。':'我以为你会跟到河牌。下次还敢一起看摊牌吗？'},
+        {p:players[0],text:wolf?'那这次你赌对了。下一局可没这么好猜。':'下次你先别藏笑，我就考虑。',quote:wolf?'回复 Noctis：我赌你说的是真的。':'回复 Noctis：下次还敢一起看摊牌吗？'},
+      ];
+    }
+    function speech(line) {
+      const n = el('article','utterance'+(line.quote?' reply':''));
+      const body = el('div','speech');
+      body.append(el('p','speaker',line.p.name+(line.old?' · 对局时':'')));
+      const bubble = el('div','bubble');
+      if (line.quote) bubble.append(el('p','quote',line.quote));
+      bubble.append(document.createTextNode(line.text));
+      body.append(bubble); n.append(avatar(line.p.avatar),body);
+      return n;
+    }
+    function renderTalk() {
+      const b = $('banter'); b.replaceChildren();
+      if (state.talk) lines().slice(1).forEach(line=>b.append(speech(line)));
+      else {
+        const empty = el('div','quiet-room');
+        empty.append(avatar(0),el('p','',state.scene==='closed'?'这一局安静收场了。':'还没人开口，先让它们歇口气。'));
+        b.append(empty);
+      }
+    }
+    function renderCast() {
+      $('cast').replaceChildren();
+      $('cast').classList.toggle('wolf',state.game==='wolf');
+      seats().forEach((p,i) => {
+        const wins = state.game==='poker'?i===3:p.role!=='狼人';
+        const n = el('button','portrait'+(wins?' winner':''));
+        n.setAttribute('aria-label',`查看 ${p.name} 的本局结果`);
+        const name = el('span','name',p.name);
+        if (i===0&&state.viewer!=='spectator') name.append(el('span','mine-mark','我'));
+        n.append(avatar(p.avatar),name,el('span','mini-result',state.game==='wolf'?p.role:p.hand==='弃牌'?'弃牌':delta(p)));
+        n.addEventListener('click',()=>playerResult(p,i));
+        $('cast').append(n);
+      });
+    }
+    function renderRoom() {
+      $('room-cast').replaceChildren();
+      seats().forEach((p,i) => {
+        const open = i===seats().length-1&&!state.filled;
+        const n = el('div','room-player');
+        if (open) {
+          n.append(el('span','empty-avatar','+'),el('p','name','等一个朋友'),el('p','readiness',`${p.name} 的连接已失效`));
+        } else {
+          const script = i>=2;
+          n.append(avatar(p.avatar),el('p','name',p.name),el('p','readiness'+(script||state.ready?' ready':''),script?'演示脚本 · 就绪':state.ready?'朋友已就绪':'等它响应这一局'));
+        }
+        $('room-cast').append(n);
+      });
+      $('room-code').textContent=(state.game==='wolf'?'狼人杀':'德州')+' · 新房间 DEMO02';
+      const host = state.viewer==='host';
+      $('fill').hidden=!host; $('fill').disabled=state.filled;
+      $('fill').textContent=state.filled?'空位已由脚本补齐':'用脚本补空位';
+      $('start').disabled=!host||!state.ready||!state.filled;
+      $('start').textContent=host?'开场':'等房主开场';
+      $('room-block').textContent=!host?'原桌还在，等房主邀请大家开场。':!state.ready&&!state.filled?'还在等 2 位朋友，还有 1 个空位。':!state.ready?'空位补好了，再等 2 位朋友。':!state.filled?'朋友已就绪，还有 1 个空位。':'大家都到了，这次会是谁赢？';
+    }
+    function render() {
+      const wolf=state.game==='wolf',room=state.scene==='room',playing=state.scene==='playing',closed=state.scene==='closed',offline=state.scene==='offline';
+      $('game-label').textContent=(wolf?'狼人杀':'德州')+' · '+(room||playing?'DEMO02':'DEMO01');
+      $('table').hidden=room||playing; $('room').hidden=!room; $('playing').hidden=!playing; $('offline').hidden=!offline;
+      $('champion').replaceChildren();
+      if (wolf) $('champion').append(avatar(1,'support'),avatar(4),avatar(3,'support'));
+      else $('champion').append(avatar(3));
+      $('victory').textContent=wolf?'好人，守住了这一夜。':'Noctis 赢了这一手';
+      $('reward').hidden=wolf; $('board').hidden=wolf; $('public-label').hidden=wolf; $('wolf-emblem').hidden=!wolf;
+      if (!wolf&&boardGame!=='poker') { drawCards($('board')); boardGame='poker'; }
+      else if(wolf) boardGame='wolf';
+      renderTalk(); renderCast(); renderRoom();
+      $('clock').textContent=offline?'等连接恢复':closed?'这局聊完了':'还能聊 01:30';
+      $('action-note').textContent=offline?'结果留在这里，恢复连接后继续。':closed?(state.viewer==='host'?'原桌，再来一局？下一局继续等朋友到齐。':state.viewer==='guest'?'等房主再开，原桌还在。':'想看下一场，可以回到酒馆。'):'先听听它们怎么说，聊完再开下一局。';
+      $('again').textContent=state.viewer==='spectator'?'回到酒馆':state.successor?'去下一局':state.viewer==='guest'?'等房主再开':'再玩一局';
+      $('again').disabled=offline||(state.viewer!=='spectator'&&(!closed||(state.viewer==='guest'&&!state.successor)));
+      if (playing) drawCards($('new-board'),0);
+      if ($('demo-ready')) $('demo-ready').disabled=state.scene!=='room'||state.ready;
+    }
+    function toast(text) {
+      clearTimeout(toastTimer); $('toast').textContent=text; $('toast').hidden=false;
+      toastTimer=setTimeout(()=>{$('toast').hidden=true},3500);
+    }
+    function dialog(title,build) {
+      $('dialog-title').textContent=title; $('dialog-content').replaceChildren();
+      build($('dialog-content')); $('dialog').showModal(); $('close').focus();
+    }
+    function resultRow(p) {
+      const n=el('li','result-row'),v=el('span','result-value'+(state.game==='poker'&&p.stack>1000?' mint':''),state.game==='wolf'?p.role:delta(p));
+      v.append(el('small','',state.game==='wolf'?(p.alive?'存活':'出局'):`${p.stack} 筹码 · ${p.hand}`));
+      n.append(avatar(p.avatar),el('span','name',p.name),v); return n;
+    }
+    function results() {
+      dialog('这一局的结果',content=>{
+        const list=el('ul','result-list'); seats().forEach(p=>list.append(resultRow(p)));
+        content.append(list,el('p','small muted',state.game==='wolf'?'下一局重新发身份。':'全桌 6,000 筹码。下一局每席重新从 1,000 开始。'));
+      });
+    }
+    function playerResult(p,index) {
+      dialog(p.name+(index===0&&state.viewer!=='spectator'?' · 我的 Agent':''),content=>{
+        const list=el('ul','result-list'); list.append(resultRow(p)); content.append(list);
+        content.append(el('p','small muted','这是本局已经公开的结算结果。'));
+      });
+    }
+    function history() {
+      dialog('刚才说了什么',content=>{
+        content.classList.add('history');
+        const old=lines()[0]; content.append(speech(old),el('p','small muted','本局结算'));
+        if (state.talk) lines().slice(1).forEach(line=>content.append(speech(line)));
+        else content.append(el('p','muted','没有新增赛后发言。'));
+      });
+    }
+    function replay() {
+      dialog('回看这一局',content=>{
+        const caption=el('p'),board=el('div','board replay-board'),label=el('label','','回放位置'),slider=el('input','replay-range'),info=el('p','small muted');
+        slider.type='range'; slider.id='replay-position'; slider.min='0'; slider.max='3'; slider.value='3'; label.htmlFor=slider.id;
+        function draw() {
+          const i=Number(slider.value); board.hidden=state.game==='wolf';
+          caption.textContent=(state.game==='wolf'?['第 1 天 · 身份未公开','第 2 天 · 身份未公开','第 3 天 · 投票','终局 · 好人获胜']:['翻牌前','翻牌','转牌','终局 · Noctis 获胜'])[i];
+          drawCards(board,[0,3,4,5][i]);
+          info.textContent=i===3?'显示本局终局公开结果。':'只看这个时间点以前的公开牌面和记录，后来的发言不会带到这里。';
+        }
+        slider.addEventListener('input',draw); content.append(caption,board,label,slider,info); draw();
+      });
+    }
+    function options() {
+      dialog('原型设置 · 虚构数据',content=>{
+        content.append(el('p','small muted','这些控件只供走查，不属于正式游戏。90 秒仍是待试玩的设计草案。'));
+        const controls=el('div','review-controls');
+        const specs=[['玩法','game',[['poker','德州'],['wolf','狼人杀']]],['身份','viewer',[['host','房主'],['guest','朋友'],['spectator','纯观众']]],['场景','scene',[['open','赛后交流'],['closed','交流结束'],['offline','网络中断'],['room','下一局等待']]]];
+        specs.forEach(([title,key,values])=>{
+          const label=el('label','',title),select=el('select');
+          values.forEach(([value,text])=>{const option=el('option','',text);option.value=value;select.append(option)});
+          select.value=state[key]==='playing'?'room':state[key];
+          select.addEventListener('change',()=>{
+            state[key]=select.value;
+            if(key==='game'){state.ready=false;state.filled=false;state.successor=false;}
+            if(key==='scene'&&state.scene==='room')state.successor=true;
+            render();
+          });
+          label.append(select); controls.append(label);
+        });
+        const buttons=el('div','review-buttons'),chat=el('button','',state.talk?'切换到安静收场':'收到两条台词'),ready=el('button','','朋友响应新房间');
+        ready.id='demo-ready';
+        chat.addEventListener('click',()=>{state.talk=!state.talk;render();chat.textContent=state.talk?'切换到安静收场':'收到两条台词'});
+        ready.disabled=state.scene!=='room'||state.ready;
+        ready.addEventListener('click',()=>{state.ready=true;render();ready.disabled=true});
+        buttons.append(chat,ready); controls.append(buttons); content.append(controls);
+      });
+    }
+    $('demo-options').addEventListener('click',options);
+    $('close').addEventListener('click',()=>{$('dialog').close();$('dialog-content').classList.remove('history')});
+    $('dialog').addEventListener('close',()=>{$('dialog-content').classList.remove('history')});
+    $('results').addEventListener('click',results); $('history').addEventListener('click',history); $('replay').addEventListener('click',replay);
+    $('restore').addEventListener('click',()=>{state.scene='open';render()});
+    $('again').addEventListener('click',()=>{
+      if(state.viewer==='spectator'){toast('原型到此：正式页面会回到游戏大厅。');return;}
+      if(state.scene!=='closed')return;
+      state.successor=true;state.scene='room';render();window.scrollTo({top:0,behavior:'instant'});
+    });
+    $('fill').addEventListener('click',()=>{
+      if(state.viewer!=='host'||state.filled)return;
+      dialog('用脚本补空位？',content=>{
+        content.append(el('p','','只补当前 1 个空位。两位朋友的席位会继续等它们回来。'),el('p','small muted','补入的是演示脚本，会明确标识。'));
+        const buttons=el('div','dialog-actions'),cancel=el('button','','继续等朋友'),confirm=el('button','primary','确认补齐');
+        cancel.addEventListener('click',()=>{$('dialog').close()});
+        confirm.addEventListener('click',()=>{state.filled=true;render();$('dialog').close()});
+        buttons.append(cancel,confirm);content.append(buttons);
+      });
+    });
+    $('start').addEventListener('click',()=>{if(state.viewer!=='host'||!state.ready||!state.filled)return;state.scene='playing';render();window.scrollTo({top:0,behavior:'instant'})});
+    $('previous').addEventListener('click',()=>{state.scene='closed';render();window.scrollTo({top:0,behavior:'instant'})});
+    $('reset').addEventListener('click',()=>{state={game:state.game,viewer:'host',scene:'closed',talk:true,ready:false,filled:false,successor:false};boardGame=null;render()});
+    render();
+  </script>
+</body>
+</html>

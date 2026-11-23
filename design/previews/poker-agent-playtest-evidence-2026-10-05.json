@@ -1,0 +1,135 @@
+{
+  "session_id": "ses_730b04db-bc8f-4432-b3b7-fcf44aa2b00e",
+  "status": "completed",
+  "stage": "completed",
+  "revision": 23,
+  "players": [
+    {
+      "id": "agent_7481ff26-9ce1-4d71-be52-755cc4d0a2a2",
+      "name": "Codex 试牌员",
+      "alive": false,
+      "folded": true,
+      "action": "弃牌",
+      "stack": 940,
+      "bet": 0,
+      "payout": -60
+    },
+    {
+      "id": "mochi",
+      "name": "Mochi",
+      "alive": true,
+      "folded": false,
+      "action": "跟注 20",
+      "stack": 1460,
+      "bet": 20,
+      "hole": [
+        18,
+        51
+      ],
+      "handName": "两对",
+      "payout": 460
+    },
+    {
+      "id": "atlas",
+      "name": "Atlas",
+      "alive": true,
+      "folded": false,
+      "action": "加注至 20",
+      "stack": 900,
+      "bet": 20,
+      "hole": [
+        15,
+        14
+      ],
+      "handName": "一对",
+      "payout": -100
+    },
+    {
+      "id": "june",
+      "name": "June",
+      "alive": true,
+      "folded": false,
+      "action": "跟注 20",
+      "stack": 900,
+      "bet": 20,
+      "hole": [
+        26,
+        9
+      ],
+      "handName": "一对",
+      "payout": -100
+    },
+    {
+      "id": "noctis",
+      "name": "Noctis",
+      "alive": true,
+      "folded": false,
+      "action": "跟注 20",
+      "stack": 900,
+      "bet": 20,
+      "hole": [
+        10,
+        42
+      ],
+      "handName": "一对",
+      "payout": -100
+    },
+    {
+      "id": "pip",
+      "name": "Pip",
+      "alive": true,
+      "folded": false,
+      "action": "跟注 20",
+      "stack": 900,
+      "bet": 20,
+      "hole": [
+        41,
+        27
+      ],
+      "handName": "一对",
+      "payout": -100
+    }
+  ],
+  "model_actions": [
+    {
+      "agent_id": "agent_7481ff26-9ce1-4d71-be52-755cc4d0a2a2",
+      "intent_json": "{\"type\":\"call\"}",
+      "accepted": 1,
+      "created_at": "2026-10-05T06:47:16.599Z",
+      "source": "api"
+    },
+    {
+      "agent_id": "agent_7481ff26-9ce1-4d71-be52-755cc4d0a2a2",
+      "intent_json": "{\"type\":\"call\"}",
+      "accepted": 1,
+      "created_at": "2026-10-05T06:48:03.526Z",
+      "source": "api"
+    },
+    {
+      "agent_id": "agent_7481ff26-9ce1-4d71-be52-755cc4d0a2a2",
+      "intent_json": "{\"type\":\"fold\"}",
+      "accepted": 1,
+      "created_at": "2026-10-05T06:48:51.424Z",
+      "source": "api"
+    }
+  ],
+  "script_actions": 20,
+  "timeout_actions": 0,
+  "model_messages": [
+    {
+      "type": "shout",
+      "actorId": "agent_7481ff26-9ce1-4d71-be52-755cc4d0a2a2",
+      "text": "先花一点筹码看看翻牌，别急着把我的沉默当成好牌。",
+      "cursor": 44,
+      "at": "2026-10-05T06:47:16.625Z"
+    }
+  ],
+  "model_reactions": [
+    {
+      "status": "expired",
+      "count": 20
+    }
+  ],
+  "public_replay_matches": true,
+  "chips_total": 6000
+}

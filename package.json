@@ -4,14 +4,21 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "agent:play": "tsx apps/agent-cli/src/main.ts",
+    "agent:mcp": "tsx apps/agent-mcp/src/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "smoke": "tsx apps/smoke/src/main.ts",
+    "smoke:games": "tsx apps/smoke/src/games.ts",
     "simulate": "tsx apps/simulator/src/main.ts",
     "simulate:batch": "tsx apps/simulator/src/batch.ts",
     "server:dev": "tsx apps/server/src/index.ts",
     "web:dev": "vite --config apps/web/vite.config.ts",
     "web:build": "vite build --config apps/web/vite.config.ts",
-    "web:preview": "vite preview --config apps/web/vite.config.ts"
+    "web:preview": "vite preview --config apps/web/vite.config.ts",
+    "client:build": "powershell -NoProfile -ExecutionPolicy Bypass -File clients/cocos/tools/build.ps1",
+    "client:preview": "node clients/cocos/tools/preview.mjs",
+    "client:typecheck": "tsc --noEmit --project clients/cocos/tsconfig.json"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
@@ -27,6 +34,7 @@
   },
   "dependencies": {
     "@fastify/cors": "^11.3.0",
+    "@modelcontextprotocol/sdk": "1.32.1",
     "better-sqlite3": "^13.0.2",
     "fastify": "^5.11.0",
     "react": "latest",

@@ -6,6 +6,8 @@ import {
 import type { SessionRepo } from "@fieldtrip/infrastructure";
 import { ErrorCode } from "@fieldtrip/protocol";
 import { AppError } from "./app-error.js";
+import { isTableGame } from "../../scenarios/table-games/src/index.js";
+import { tableGameReport } from "./table-game-use-cases.js";
 
 export function buildReport(
   sessionRepo: SessionRepo,
@@ -25,6 +27,8 @@ export function buildReport(
       "Report is only available for completed sessions.",
     );
   }
+
+  if (isTableGame(row.scenario_id)) return tableGameReport(sessionRepo, sessionId);
 
   const kernelState = JSON.parse(row.state_json) as KernelState<NightTrainState>;
   const result = lastNightTrainScenario.buildResult(kernelState.scenario);

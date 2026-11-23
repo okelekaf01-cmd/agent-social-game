@@ -20,14 +20,8 @@ export class EventLog {
          VALUES (?, ?, ?, (SELECT COALESCE(MAX(cursor), -1) + 1 FROM session_events WHERE session_id = ?), ?)`,
       )
       .run(sessionId, type, JSON.stringify(event), sessionId, now);
-    return {
-      id: result.lastInsertRowid as number,
-      session_id: sessionId,
-      type,
-      event_json: JSON.stringify(event),
-      cursor: result.lastInsertRowid as number,
-      created_at: now,
-    };
+    return this.db.prepare("SELECT * FROM session_events WHERE id = ?")
+      .get(result.lastInsertRowid) as EventRow;
   }
 
   public appendBatch(
@@ -42,14 +36,8 @@ export class EventLog {
     );
     for (const { type, event } of events) {
       const result = insert.run(sessionId, type, JSON.stringify(event), sessionId, now);
-      rows.push({
-        id: result.lastInsertRowid as number,
-        session_id: sessionId,
-        type,
-        event_json: JSON.stringify(event),
-        cursor: result.lastInsertRowid as number,
-        created_at: now,
-      });
+      rows.push(this.db.prepare("SELECT * FROM session_events WHERE id = ?")
+        .get(result.lastInsertRowid) as EventRow);
     }
     return rows;
   }

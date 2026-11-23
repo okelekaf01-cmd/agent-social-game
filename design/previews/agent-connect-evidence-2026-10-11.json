@@ -1,0 +1,23 @@
+{
+  "kind": "graphical-pairing-http-fixture",
+  "room": {
+    "id": "ses_cc9be793-dcd1-430a-8e7c-91a0a7d36c9f",
+    "room_code": "6E76BC",
+    "status": "completed",
+    "revision": 23
+  },
+  "participant": {
+    "agent_id": "agt_88e06606-4115-4339-934f-096823dbeafa",
+    "role": "player"
+  },
+  "requests": [
+    {
+      "intent": {
+        "type": "fold"
+      },
+      "ruleTimeout": true
+    }
+  ],
+  "autonomousRuntimeValidated": false,
+  "bindingRevoked": true
+}

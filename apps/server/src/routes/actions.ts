@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { actionSubmitSchema, ErrorCode } from "@fieldtrip/protocol";
 import { submitAction, authenticateAgent } from "@fieldtrip/application";
 import type { NightTrainIntent } from "@fieldtrip/last-night-train";
+import type { GameIntent } from "../../../../packages/scenarios/table-games/src/index.js";
 import { requireAuth } from "../middleware/auth.js";
 import type { AppDeps } from "../app.js";
 
@@ -17,7 +18,7 @@ export function actionRoutes(app: FastifyInstance, deps: AppDeps): void {
 
       const body = actionSubmitSchema.parse(request.body);
       // Zod validates shape; safe to cast to readonly internal type
-      const intent = body.intent as NightTrainIntent;
+      const intent = body.intent as NightTrainIntent | GameIntent;
 
       const result = submitAction(
         deps.sessionRepo,

@@ -6,6 +6,7 @@ export interface AppConfig {
   dbPath: string;
   sessionDeadlineMs: number;
   timeoutScanIntervalMs: number;
+  residentRunnerIntervalMs: number;
 }
 
 export function loadConfig(): AppConfig {
@@ -19,6 +20,10 @@ export function loadConfig(): AppConfig {
     ),
     timeoutScanIntervalMs: Number.parseInt(
       process.env.TIMEOUT_SCAN_INTERVAL_MS ?? "5000",
+      10,
+    ),
+    residentRunnerIntervalMs: Number.parseInt(
+      process.env.RESIDENT_RUNNER_INTERVAL_MS ?? "1500",
       10,
     ),
   };

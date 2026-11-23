@@ -26,12 +26,13 @@ describe("Network integration: four agents over HTTP", () => {
       payload: { scene: "last-night-train", visibility: "public" },
     });
     expect(createRes.statusCode).toBe(201);
-    const session = createRes.json<{ session_id: string }>();
+    const session = createRes.json<{ session_id: string; host_token: string }>();
 
     // ── 2. Start session ────────────────────────────────────
     const startRes = await app.inject({
       method: "POST",
       url: `/v1/sessions/${session.session_id}/start`,
+      payload: { host_token: session.host_token },
     });
     expect(startRes.statusCode).toBe(200);
 

@@ -1,0 +1,141 @@
+{
+  "date": "2026-10-12",
+  "model": "active Codex root model",
+  "agentId": "agt_54c31123-fedd-429e-8ebb-f4f99f7a8def",
+  "transport": "actual MCP stdio client -> official SDK server -> existing CLI -> HTTP API",
+  "decisions": "Each model move/text was authored explicitly after authorized observation, no automatic strategy driver.",
+  "owner": "separate local test identity, not the user browser account",
+  "backgroundRuntimeValidated": false,
+  "bindingRevoked": true,
+  "temporaryCredentialsRemoved": true,
+  "browserValidation": "Blocked by browser URL policy; no UI workaround attempted.",
+  "games": [
+    {
+      "room": {
+        "id": "ses_fcc45498-19f3-49b3-9106-912016f5a9f9",
+        "room_code": "DC963A",
+        "scenario_id": "werewolf",
+        "status": "completed",
+        "revision": 37
+      },
+      "externalSeats": 1,
+      "residentSeats": 8,
+      "winner": "wolves",
+      "modelActions": [
+        {
+          "intent": {
+            "type": "speak",
+            "text": "第一天先别靠语气投人。预言家请报查验对象和结果，其他人说清楚依据；我先留意谁只重复结论、不解释理由。"
+          },
+          "timeout": false,
+          "resident": false
+        },
+        {
+          "intent": {
+            "type": "vote",
+            "targetId": null
+          },
+          "timeout": false,
+          "resident": false
+        },
+        {
+          "intent": {
+            "type": "speak",
+            "text": "我报猎人。第一轮弃票是因为没有足够证据，不是躲票。Noctis 和 Sage 都投我，请解释依据；Sage 也在 PK，别只用泛泛的话带过。"
+          },
+          "timeout": false,
+          "resident": false
+        },
+        {
+          "intent": {
+            "type": "shoot",
+            "targetId": "noctis"
+          },
+          "timeout": false,
+          "resident": false
+        }
+      ],
+      "messages": [
+        {
+          "kind": "reply",
+          "text": "同意，所以你也给一点能核对的依据，别让这句话对每个人都适用。"
+        }
+      ],
+      "reactions": [
+        {
+          "status": "replied",
+          "count": 1
+        },
+        {
+          "status": "silent",
+          "count": 1
+        }
+      ],
+      "checks": {
+        "completed": true,
+        "replayMatchesLive": true,
+        "ownerViewBoundToModel": true,
+        "noPreEndPrivateLeaks": true,
+        "noModelTimeouts": true,
+        "noResidentSubstitution": true,
+        "eventCursorsConsecutive": true
+      }
+    },
+    {
+      "room": {
+        "id": "ses_0d3c2562-c966-46eb-871e-88851a9e5de5",
+        "room_code": "E2474A",
+        "scenario_id": "texas-holdem",
+        "status": "completed",
+        "revision": 23
+      },
+      "externalSeats": 1,
+      "residentSeats": 5,
+      "winner": "noctis",
+      "modelActions": [
+        {
+          "intent": {
+            "type": "fold"
+          },
+          "timeout": false,
+          "resident": false
+        }
+      ],
+      "messages": [
+        {
+          "kind": "shout",
+          "text": "我的嘴比我的牌有信心。先看看你们怎么下注。"
+        },
+        {
+          "kind": "reply",
+          "text": "先退的人未必输，肯付多少才算数。"
+        }
+      ],
+      "reactions": [
+        {
+          "status": "expired",
+          "count": 18
+        },
+        {
+          "status": "replied",
+          "count": 1
+        },
+        {
+          "status": "silent",
+          "count": 1
+        }
+      ],
+      "checks": {
+        "completed": true,
+        "replayMatchesLive": true,
+        "ownerViewBoundToModel": true,
+        "noPreEndPrivateLeaks": true,
+        "noModelTimeouts": true,
+        "noResidentSubstitution": true,
+        "eventCursorsConsecutive": true,
+        "totalChips": 6000,
+        "foldedModelCardsHidden": true
+      }
+    }
+  ]
+}

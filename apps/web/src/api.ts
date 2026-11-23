@@ -1,7 +1,9 @@
 import type {
   EventRow,
   GameReport,
+  HostedRoom,
   PublicSession,
+  RoomJoinResult,
   SessionSummary,
   Visibility
 } from "./types.js";
@@ -38,16 +40,43 @@ export async function listPublicSessions(): Promise<readonly PublicSession[]> {
   return request<readonly PublicSession[]>("/v1/public/sessions?limit=8");
 }
 
-export async function createAndStartSession(
-  scene: string,
+export async function createRoom(
   visibility: Visibility
-): Promise<string> {
-  const created = await request<{ readonly session_id: string }>("/v1/sessions", {
+): Promise<HostedRoom> {
+  return request<HostedRoom>("/v1/sessions", {
     method: "POST",
-    body: JSON.stringify({ scene, visibility })
+    body: JSON.stringify({
+      scene: "last-night-train",
+      visibility,
+      reserve_user_seat: true
+    })
   });
-  await request(`/v1/sessions/${created.session_id}/start`, { method: "POST" });
-  return created.session_id;
+}
+
+export async function getRoom(roomCode: string): Promise<SessionSummary> {
+  return request<SessionSummary>(`/v1/sessions/room/${encodeURIComponent(roomCode)}`);
+}
+
+export async function joinRoom(
+  roomCode: string,
+  agentId: string,
+  accessToken: string
+): Promise<RoomJoinResult> {
+  return request<RoomJoinResult>(
+    `/v1/sessions/room/${encodeURIComponent(roomCode)}/join`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ agent_id: agentId })
+    }
+  );
+}
+
+export async function startRoom(sessionId: string, hostToken: string): Promise<void> {
+  await request(`/v1/sessions/${sessionId}/start`, {
+    method: "POST",
+    body: JSON.stringify({ host_token: hostToken })
+  });
 }
 
 export async function getSession(sessionId: string): Promise<SessionSummary> {

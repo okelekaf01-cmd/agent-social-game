@@ -11,12 +11,16 @@ export interface AgentRow {
 
 export interface SessionRow {
   id: string;
+  room_code: string;
   scenario_id: string;
   scenario_version: number;
   visibility: "private" | "link" | "public";
   state_json: string;
   revision: number;
-  status: "waiting" | "in_progress" | "completed";
+  status: "waiting" | "in_progress" | "completed" | "cancelled";
+  seat_capacity: number;
+  host_agent_id: AgentId | null;
+  host_token_hash: string;
   deadline: string;
   created_at: string;
   completed_at: string | null;
@@ -27,6 +31,7 @@ export interface ParticipantRow {
   agent_id: AgentId;
   seat_index: number;
   delivery_mode: "poll";
+  role: "resident" | "player" | "reserved";
 }
 
 export interface ActionRequestRow {

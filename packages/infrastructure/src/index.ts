@@ -12,3 +12,8 @@ export type {
   ActionRequestRow,
   EventRow,
 } from "./db-types.js";
+export { CommunicationRepo } from "./communication-repo.js";
+export { PlayerRepo, type PlayerRow } from "./player-repo.js";
+export { PairingRepo, pairingHash, pairingCredential } from './pairing-repo.js';
+export type { PairingRow, ConnectionRow } from './pairing-repo.js';
+export { PresenceRepo, RESPONSE_WINDOW_MS, type AgentActivity, type ActivityState } from './presence-repo.js';

@@ -1,8 +1,9 @@
 export type Visibility = "private" | "link" | "public";
-export type SessionStatus = "waiting" | "in_progress" | "completed";
+export type SessionStatus = "waiting" | "in_progress" | "completed" | "cancelled";
 
 export interface PublicSession {
   readonly session_id: string;
+  readonly room_code?: string;
   readonly scene: string;
   readonly status: SessionStatus;
   readonly participant_count: number;
@@ -13,6 +14,27 @@ export interface PublicSession {
 export interface SessionSummary extends PublicSession {
   readonly visibility: Visibility;
   readonly revision: number;
+  readonly open_seat_count?: number;
+  readonly seat_capacity?: number;
+  readonly host_agent_id?: string | null;
+  readonly participants?: readonly {
+    readonly agent_id: string;
+    readonly seat_index: number;
+    readonly role: "resident" | "player" | "reserved";
+  }[];
+}
+
+export interface HostedRoom extends SessionSummary {
+  readonly room_code: string;
+  readonly host_token: string;
+}
+
+export interface RoomJoinResult {
+  readonly session_id: string;
+  readonly room_code: string;
+  readonly agent_id: string;
+  readonly seat_index: number;
+  readonly status: SessionStatus;
 }
 
 export interface EventRow {

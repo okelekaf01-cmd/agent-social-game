@@ -1,0 +1,11 @@
+export * from "./types.js";
+export * from "./poker.js";
+export * from "./werewolf.js";
+import { actPoker, createPoker, pokerObservation, pokerView } from "./poker.js";
+import { actWerewolf, createWerewolf, werewolfObservation, werewolfView } from "./werewolf.js";
+import type { GameIntent, GameKind, GameState, PokerIntent, RosterPlayer, WolfIntent } from "./types.js";
+export const isTableGame = (scene: string): scene is GameKind => scene === "texas-holdem" || scene === "werewolf";
+export const createGame = (kind: GameKind, roster: RosterPlayer[], seed: number): GameState => kind === "texas-holdem" ? createPoker(roster, seed) : createWerewolf(roster, seed);
+export const publicGame = (state: GameState) => state.kind === "texas-holdem" ? pokerView(state) : werewolfView(state);
+export const observeGame = (state: GameState, id: string) => state.kind === "texas-holdem" ? pokerObservation(state, id) : werewolfObservation(state, id);
+export const actGame = (state: GameState, id: string, intent: GameIntent) => state.kind === "texas-holdem" ? actPoker(state, id, intent as PokerIntent) : actWerewolf(state, id, intent as WolfIntent);
