@@ -1,15 +1,33 @@
 export type GameKind = "texas-holdem" | "werewolf";
 export const HOUSE_PLAYERS = ["mochi", "atlas", "june", "noctis", "pip", "sage", "nova", "echo", "rune"].map((id) => ({ id, name: id[0]!.toUpperCase() + id.slice(1) }));
 export interface RosterPlayer { id: string; name: string }
-export interface GameFeed { type: "action" | "speech" | "system" | "shout" | "reply"; text: string; actorId?: string; timedOut?: boolean }
 export type PokerIntent = { type: "fold" } | { type: "check" } | { type: "call" } | { type: "all_in" } | { type: "raise"; amount: number };
+export type PokerStreet = "preflop" | "flop" | "turn" | "river";
+export interface PokerActionRecord {
+  type: PokerIntent["type"];
+  /** Chips newly committed by this action, before any uncalled bet is returned. */
+  chipsAdded: number;
+  /** The seat's total bet in this street immediately after the action. */
+  streetBet: number;
+  /** Wall-clock time from the server opening the turn to recording the action. */
+  elapsedMs?: number;
+  source?: "player" | "script" | "timeout";
+}
+export interface GameFeed {
+  timedOut?: boolean;
+  type: "action" | "speech" | "system" | "shout" | "reply";
+  text: string;
+  actorId?: string;
+  street?: PokerStreet;
+  pokerAction?: PokerActionRecord;
+}
 export type WolfIntent = { type: "wolf_kill" | "inspect" | "shoot" | "vote"; targetId: string | null }
   | { type: "witch"; save: boolean; poisonId: string | null } | { type: "speak"; text: string };
 export type GameIntent = PokerIntent | WolfIntent;
 export interface PokerPlayer extends RosterPlayer { hole: number[]; stack: number; bet: number; contributed: number; folded: boolean; actedAtBet: number | null; action: string }
 export interface PokerPot { amount: number; winnerIds: string[] }
 export interface PokerState {
-  kind: "texas-holdem"; seed: number; stage: "preflop" | "flop" | "turn" | "river" | "completed";
+  kind: "texas-holdem"; seed: number; stage: PokerStreet | "completed";
   players: PokerPlayer[]; deck: number[]; board: number[]; dealer: number; actorIndex: number;
   pending: string[]; highBet: number; minRaise: number; pots: PokerPot[]; showdown: boolean;
 }

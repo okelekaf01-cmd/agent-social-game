@@ -44,6 +44,10 @@ export {
 export type { TableMessage, ReactionTask, ReactionDelivery } from "./communication.js";
 export type { TableSnapshot, TableFeedEntry } from "./table.js";
 export type { PlayerProfile, SeatView, AgentConnectionView, AgentHomeView, PlayerRoom } from './player.js';
+export {
+  competitionPageSchema, type CompetitionPage, type CompetitionList, type CompetitionLeaderboard,
+  type CompetitionEntrantResults, type CompetitionSkillProfile, type CompetitionOutcomeTag, type LeaderboardEntry,
+} from './competition.js';
 export type { SocialInbox, SocialPerson, SocialSettings, SocialMessage, SocialAgentRequest, SocialPurpose, SocialConversation, SocialState, SocialPlayerPage, SocialThread } from './social.js';
 export type { TableGameObservationResponse, PokerBettingConstraints } from "./game-observation.js";
 

@@ -19,6 +19,8 @@ export {
 export { submitAction } from "./action-use-cases.js";
 export { buildReport } from "./report-use-cases.js";
 export { handleTimeouts } from "./timeout-use-cases.js";
+export { requireCompetitionAgent, requireCompetitionRoom } from "./competition-policy.js";
+export { competitionLeaderboard, competitionEntrantResults } from "./competition-queries.js";
 export {
   HOUSE_RESIDENTS,
   isHouseResident,

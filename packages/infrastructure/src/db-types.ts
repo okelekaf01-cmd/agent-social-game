@@ -24,6 +24,7 @@ export interface SessionRow {
   deadline: string;
   created_at: string;
   completed_at: string | null;
+  competition_id: string | null;
 }
 
 export interface ParticipantRow {

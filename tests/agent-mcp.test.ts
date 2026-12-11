@@ -38,7 +38,8 @@ describe('personal Agent party over actual MCP stdio and HTTP', () => {
   const pair = async () => {
     const invite = (await built.app.inject({ method: 'POST', url: '/v1/player/connection/invitations', headers: { cookie } })).json();
     const claimed = await call('party_pair', { invite_code: invite.inviteCode, name: '测试薄荷', runtime: 'MCP fixture', server_url: url });
-    expect((await call('party_pair_status')).status).toBe('claimed'); expect((await connection()).binding).toBeNull();
+    expect(claimed).toMatchObject({ capabilities: ['pairing', 'observation', 'sse_resume'], pairingPollMinMs: 3000, legacy: false });
+    expect(await call('party_pair_status')).toMatchObject({ status: 'claimed', category: 'waiting_for_owner', next: 'pair-status' }); expect((await connection()).binding).toBeNull();
     await built.app.inject({ method: 'POST', url: '/v1/player/connection/decision', headers: { cookie }, payload: { pairing_id: invite.id, approve: true } });
     const approved = await call('party_pair_status'); expect(approved.status).toBe('approved'); expect(approved).not.toHaveProperty('accessToken');
     expect((await connection()).binding?.activity.state).toBe('never_seen');

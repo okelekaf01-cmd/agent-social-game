@@ -10,6 +10,7 @@ export interface SessionCreateRequest {
   reserve_user_seat?: boolean;
   /** Additional external Agent seats; excludes host_agent_id. Texas Hold'em only. */
   reserve_agent_seats?: number;
+  competition_id?: string;
 }
 
 /** POST /v1/sessions response */

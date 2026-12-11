@@ -15,7 +15,7 @@ export function publicRoutes(app: FastifyInstance, deps: AppDeps): void {
   app.get("/v1/public/reports/:id", async (request, reply) => {
     const { id } = request.params as { id: string };
     const session = deps.sessionRepo.findById(id);
-    if (!session || session.visibility !== "public") {
+    if (!session || session.visibility !== "public" || session.competition_id) {
       return reply.status(404).send({
         error: {
           code: ErrorCode.SESSION_NOT_FOUND,

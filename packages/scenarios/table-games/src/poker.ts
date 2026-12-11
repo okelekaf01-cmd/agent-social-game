@@ -2,6 +2,8 @@ import { SeededRandom } from "../../../game-kernel/src/index.js";
 import { RuleError, type GameFeed, type GameObservation, type GameView, type PokerIntent, type PokerPlayer, type PokerState, type RosterPlayer } from "./types.js";
 
 export const HAND_NAMES = ["高牌", "一对", "两对", "三条", "顺子", "同花", "葫芦", "四条", "同花顺"];
+export const HOLDEM_BIG_BLIND = 20;
+const SMALL_BLIND = HOLDEM_BIG_BLIND / 2;
 export const rankOf = (card: number) => card % 13 + 2;
 export function compareHands(a: number[], b: number[]): number {
   for (let i = 0; i < Math.max(a.length, b.length); i++) { const difference = (a[i] ?? 0) - (b[i] ?? 0); if (difference) return difference; }
@@ -41,11 +43,11 @@ export function createPoker(roster: RosterPlayer[], seed: number): PokerState {
   const dealer = (seed >>> 0) % players.length;
   const small = players.length === 2 ? dealer : (dealer + 1) % players.length;
   const big = (small + 1) % players.length;
-  for (const [index, chips] of [[small, 10], [big, 20]]) {
-    const player = players[index!]!; player.stack -= chips!; player.bet = chips!; player.contributed = chips!; player.action = chips === 10 ? "小盲 10" : "大盲 20";
+  for (const [index, chips] of [[small, SMALL_BLIND], [big, HOLDEM_BIG_BLIND]]) {
+    const player = players[index!]!; player.stack -= chips!; player.bet = chips!; player.contributed = chips!; player.action = chips === SMALL_BLIND ? `小盲 ${chips}` : `大盲 ${chips}`;
   }
   return { kind: "texas-holdem", seed, players, deck, board: [], dealer, stage: "preflop", actorIndex: (big + 1) % players.length,
-    pending: players.map((p) => p.id), highBet: 20, minRaise: 20, pots: [], showdown: false };
+    pending: players.map((p) => p.id), highBet: HOLDEM_BIG_BLIND, minRaise: HOLDEM_BIG_BLIND, pots: [], showdown: false };
 }
 export function canRaise(s: PokerState, p: PokerPlayer): boolean {
   return p.stack + p.bet > s.highBet && (p.actedAtBet === null || s.highBet - p.actedAtBet >= s.minRaise);
@@ -79,15 +81,15 @@ export function settlePoker(s: PokerState, showdown: boolean): void {
   s.stage = "completed"; s.pending = []; s.actorIndex = -1;
 }
 function nextStreet(s: PokerState, feed: GameFeed[]): void {
-  if (s.stage === "river") { settlePoker(s, true); feed.push({ type: "system", text: "摊牌 · 底池已按最佳五张牌结算。" }); return; }
+  if (s.stage === "river") { settlePoker(s, true); feed.push({ type: "system", street: "river", text: "摊牌 · 底池已按最佳五张牌结算。" }); return; }
   s.deck.pop(); // burn one card
   const count = s.stage === "preflop" ? 3 : 1;
   for (let i = 0; i < count; i++) s.board.push(s.deck.pop()!);
   s.stage = s.stage === "preflop" ? "flop" : s.stage === "flop" ? "turn" : "river";
-  s.highBet = 0; s.minRaise = 20;
+  s.highBet = 0; s.minRaise = HOLDEM_BIG_BLIND;
   s.players.forEach((p) => { p.bet = 0; p.actedAtBet = null; if (!p.folded) p.action = p.stack ? "等待行动" : "全下"; });
   s.pending = s.players.filter((p) => !p.folded && p.stack > 0).map((p) => p.id);
-  feed.push({ type: "system", text: `发出${{ flop: "翻牌", turn: "转牌", river: "河牌", completed: "", preflop: "" }[s.stage]}。` });
+  feed.push({ type: "system", street: s.stage, text: `发出${{ flop: "翻牌", turn: "转牌", river: "河牌" }[s.stage]}。` });
   if (s.pending.length <= 1) { s.pending = []; nextStreet(s, feed); return; }
   for (let offset = 1; offset <= s.players.length; offset++) {
     const index = (s.dealer + offset) % s.players.length;
@@ -97,7 +99,8 @@ function nextStreet(s: PokerState, feed: GameFeed[]): void {
 export function actPoker(state: PokerState, actorId: string, intent: PokerIntent): { state: PokerState; feed: GameFeed[] } {
   const s = structuredClone(state); const p = s.players[s.actorIndex];
   if (s.stage === "completed" || !p || p.id !== actorId) throw new RuleError("尚未轮到这位玩家行动。");
-  const cost = s.highBet - p.bet; let text = "";
+  const street = s.stage, previousBet = p.bet;
+  const cost = s.highBet - previousBet; let text = "";
   switch (intent.type) {
     case "fold": p.folded = true; text = "弃牌"; break;
     case "check": if (cost > 0) throw new RuleError("面对下注不能过牌。"); text = "过牌"; break;
@@ -122,8 +125,10 @@ export function actPoker(state: PokerState, actorId: string, intent: PokerIntent
     default: throw new RuleError("这不是合法的德州行动。");
   }
   p.action = text; p.actedAtBet = s.highBet; s.pending = s.pending.filter((id) => id !== p.id);
-  const feed: GameFeed[] = [{ type: "action", actorId, text }];
-  if (s.players.filter((q) => !q.folded).length === 1) { settlePoker(s, false); feed.push({ type: "system", text: "其余玩家弃牌，底池直接归获胜者。" }); }
+  const feed: GameFeed[] = [{ type: "action", actorId, street, text, pokerAction: {
+    type: intent.type, chipsAdded: p.bet - previousBet, streetBet: p.bet,
+  } }];
+  if (s.players.filter((q) => !q.folded).length === 1) { settlePoker(s, false); feed.push({ type: "system", street, text: "其余玩家弃牌，底池直接归获胜者。" }); }
   else if (!s.pending.length) nextStreet(s, feed);
   else {
     for (let i = 1; i <= s.players.length; i++) { const index = (s.actorIndex + i) % s.players.length; if (s.pending.includes(s.players[index]!.id)) { s.actorIndex = index; break; } }
@@ -142,7 +147,5 @@ export function pokerObservation(s: PokerState, id: string): GameObservation {
   const p = s.players.find((p) => p.id === id)!; const isYourTurn = s.players[s.actorIndex]?.id === id;
   const cost = Math.max(0, s.highBet - p.bet); const rights = canRaise(s, p);
   return { game: pokerView(s), yourId: id, isYourTurn, hole: p.hole, toCall: cost, minRaiseTo: s.highBet + s.minRaise, canRaise: rights,
-    allowedActions: !isYourTurn ? [] : ["fold", cost ? "call" : "check",
-      ...(rights && p.stack + p.bet >= s.highBet + s.minRaise ? ["raise"] : []),
-      ...(rights || p.stack <= cost ? ["all_in"] : [])] };
+    allowedActions: !isYourTurn ? [] : ["fold", cost ? "call" : "check", ...(rights && p.stack + p.bet >= s.highBet + s.minRaise ? ["raise"] : []), ...(rights || p.stack <= cost ? ["all_in"] : [])] };
 }

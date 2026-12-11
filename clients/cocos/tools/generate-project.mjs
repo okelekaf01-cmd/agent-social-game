@@ -46,7 +46,7 @@ write(path.join(root, 'settings/v2/packages/project.json'), { __version__: '1.0.
 // Public table and owner-authorized projections are separate. Complete secret states stay on the server.
 const typesFile = path.resolve(root, '../../packages/scenarios/table-games/src/types.ts');
 const source = fs.readFileSync(typesFile, 'utf8');
-const names = ['GameKind', 'RosterPlayer', 'GameFeed', 'PokerPot', 'WolfRole', 'PublicPlayer', 'GameView', 'GameTable'];
+const names = ['GameKind', 'RosterPlayer', 'PokerIntent', 'PokerStreet', 'PokerActionRecord', 'GameFeed', 'PokerPot', 'WolfRole', 'PublicPlayer', 'GameView', 'GameTable'];
 const declarations = names.map(name => {
   const match = source.match(new RegExp(`export (?:type|interface) ${name}\\b[^]*?(?=\\nexport |$)`));
   if (!match) throw new Error(`Missing public contract ${name}`); return match[0].trim();

@@ -21,9 +21,11 @@ export interface TableGameObservationResponse extends GameObservation {
   revision: number;
   /** Current table action deadline as ISO 8601; null outside active play. */
   deadline: string | null;
+  /** Server-computed milliseconds left when this observation was sent. Subtract transport and execution time. */
+  actionRemainingMs?: number | null;
   /** Human-readable poker cards, using ranks 2..A and suits ♠♥♣♦. */
   cards?: { hole: string[]; board: string[] };
   betting?: PokerBettingConstraints;
-  /** Recent public rule events, including earlier speeches, never secret action intents. */
+  /** Public rule events for the hand in Hold'em, or the latest 40 events in Werewolf. */
   publicHistory?: (GameFeed & { cursor: number; at: string })[];
 }

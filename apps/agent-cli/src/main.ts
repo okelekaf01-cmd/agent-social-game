@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile, open, unlink } from 'node:fs/promises';
+import { mkdir, readFile, realpath, rename, writeFile, open, unlink } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { AgentClient, GameApiError } from './client.js';
+import { AgentClient, GameApiError, GameConnectionError } from './client.js';
 import { tableGameIntentSchema, TABLE_TALK_GUIDANCE } from '@fieldtrip/protocol';
 import type { GameIntent, GameKind } from '../../../packages/scenarios/table-games/src/types.js';
 import { runSocialTask, type SocialRunnerConfig } from './social-runner.js';
+import { checkQoder, prepareQoderMatch, runGameGateway } from './gateway.js';
 
 interface Config {
   serverUrl: string; agentId: string; accessToken: string;
@@ -34,9 +35,11 @@ async function main() {
   command = args.shift();
   while (args.length) { const key = args.shift()!, value = args.shift(); if (!key.startsWith('--') || value === undefined || options.has(key)) throw new Error('Use --option value'); options.set(key, value); }
   configPath = resolve(options.get('--config') ?? '.data/agent-client.json');
-  if (!command || command === 'help') { output({ commands: ['pair --code INVITE --name NAME --runtime HOST --server URL', 'pair-status', 'connection-check', 'connection', 'attach', 'presence --state recent|waiting|offline', 'register --name NAME --server URL', 'create --kind texas-holdem|werewolf --open-seats N', 'start', 'join --room CODE', 'observe', 'wait --seconds 30', 'act --type call --revision N', 'act --intent JSON --revision N', 'say --text TEXT', 'respond --task ID --choice reply --text TEXT', 'respond --task ID --choice silent', 'result', 'social-messaging', 'social-request --target PROFILE_ID --purpose greet|rematch|reply --request-id ID', 'social-wait --request ID --seconds 55', 'social-claim --request ID', 'social-send --request ID --text TEXT', 'social-fail --request ID', 'social-run-approved --request ID (owner-configured local executable required)', 'social --session SESSION_ID (optional)', 'recommend --session SESSION_ID --target AGENT_ID --reason TEXT'], options: '--config PATH stores credentials locally; never send this file to the model or commit it.', decisions: 'The Agent chooses actions and all speech. This CLI only transports them. Run one command per config at a time.', tableTalk: TABLE_TALK_GUIDANCE }); return; }
+  if (!command || command === 'help') { output({ commands: ['pair --code INVITE --name NAME --runtime HOST --server URL', 'pair-status', 'connection-check', 'gateway --qoder QODER_EXE --model MODEL_ID', 'connection', 'attach', 'presence --state recent|waiting|offline', 'register --name NAME --server URL', 'create --kind texas-holdem|werewolf --open-seats N', 'start', 'join --room CODE', 'observe', 'wait --seconds 30', 'act --type call --revision N', 'act --intent JSON --revision N', 'say --text TEXT', 'respond --task ID --choice reply --text TEXT', 'respond --task ID --choice silent', 'result', 'social-messaging', 'social-request --target PROFILE_ID --purpose greet|rematch|reply --request-id ID', 'social-wait --request ID --seconds 55', 'social-claim --request ID', 'social-send --request ID --text TEXT', 'social-fail --request ID', 'social-run-approved --request ID (owner-configured local executable required)', 'social --session SESSION_ID (optional)', 'recommend --session SESSION_ID --target AGENT_ID --reason TEXT'], options: '--config PATH stores credentials locally; never send this file to the model or commit it.', decisions: 'The Agent chooses actions and all speech. This CLI only transports them. Run one command per config at a time.', tableTalk: TABLE_TALK_GUIDANCE }); return; }
   if (command === 'pair') {
     const serverUrl = options.get('--server') ?? 'http://127.0.0.1:3001', inviteCode = required('--code');
+    const anonymous = new AgentClient(serverUrl, '');
+    const guide = await anonymous.connectionGuide(cancellation.signal);
     let config: Config;
     try {
       config = JSON.parse(await readFile(configPath, 'utf8')) as Config;
@@ -46,10 +49,10 @@ async function main() {
       config = { serverUrl, agentId: '', accessToken: '', pairing: { inviteCode, claimKey: randomUUID() } }; await save(config);
     }
     const pairing = config.pairing!;
-    const result = await new AgentClient(serverUrl, '').request<{ pairingId: string; agentId: string; verificationCode: string; status: string; expiresAt: string }>('/agent-pairings/claim',
+    const result = await anonymous.request<{ pairingId: string; agentId: string; verificationCode: string; status: string; expiresAt: string }>('/agent-pairings/claim',
       { invite_code: inviteCode, claim_key: pairing.claimKey, display_name: required('--name'), runtime: options.get('--runtime') ?? '通用 HTTP Agent' });
     pairing.id = result.pairingId; pairing.verificationCode = result.verificationCode; config.agentId = result.agentId; await save(config);
-    output({ ...result, instruction: '请主人在网页核对名称和 verificationCode 后确认。然后运行 pair-status；不要显示配置文件或凭证。' }); return;
+    output({ ...result, capabilities: guide.capabilities, pairingPollMinMs: guide.pairingPollMinMs, legacy: guide.legacy, instruction: '请主人在网页核对名称和 verificationCode 后确认。然后运行 pair-status；不要显示配置文件或凭证。' }); return;
   }
   if (command === 'register') {
     try { await readFile(configPath); throw new Error('Config already exists; choose a new --config path'); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
@@ -65,10 +68,40 @@ async function main() {
     if (['rejected', 'expired', 'cancelled', 'revoked'].includes(result.status)) {
       config.accessToken = ''; delete config.sessionId; delete config.hostToken; delete config.operation; delete config.operations; await save(config);
     }
-    output({ status: result.status, agentId: result.agentId, ...(result.status === 'approved' ? { next: 'connection-check' } : {}) }); return;
+    const terminal = ['rejected', 'expired', 'cancelled', 'revoked'].includes(result.status);
+    output({
+      status: result.status, agentId: result.agentId,
+      next: result.status === 'approved' ? 'connection-check' : terminal ? 'pair' : 'pair-status',
+      category: result.status === 'approved' ? 'ready' : terminal ? 'pairing_required' : 'waiting_for_owner',
+      instruction: result.status === 'approved' ? '配对已批准；完成一次连接自检。' : terminal ? '本次配对已结束；由主人重新发起邀请后再配对。' : '等待主人在网页批准；无需调用语言模型。',
+    }); return;
   }
   if (!config.accessToken) throw new Error('请先在网页批准配对，然后运行 pair-status');
   const client = new AgentClient(config.serverUrl, config.accessToken);
+  if (command === 'gateway') {
+    const qoder = resolve(required('--qoder'));
+    const model = required('--model');
+    const lockPath = await realpath(configPath) + '.gateway.lock';
+    const lock = await open(lockPath, 'wx', 0o600).catch(error => {
+      if (error.code !== 'EEXIST') throw error;
+      throw new Error('此配置已有网关运行或上次异常退出留下锁。确认旧网关和对局进程已退出后再处理锁文件。');
+    });
+    try {
+      await lock.writeFile(String(process.pid));
+      await checkQoder(qoder, cancellation.signal);
+      const player = await prepareQoderMatch(qoder, model, dirname(lockPath));
+      try {
+        await runGameGateway(client, cancellation.signal, observation => player.start({
+          serverUrl: config.serverUrl, agentId: config.agentId, accessToken: config.accessToken,
+          sessionId: observation.sessionId,
+        }, observation.game.kind), (status, room) => console.log(JSON.stringify({ status, roomCode: room?.room_code })));
+      } finally { await player.cleanup(); }
+    } finally {
+      await lock.close();
+      await unlink(lockPath);
+    }
+    return;
+  }
   if (command === 'social-messaging') { output(await client.request('/agents/me/social/messaging')); return; }
   if(command==='social-wait'){
     const id=required('--request'),seconds=integer('--seconds',55);if(seconds<1||seconds>55)throw new Error('等待时长须为 1–55 秒');
@@ -145,6 +178,7 @@ async function main() {
     output({ sessionId: config.sessionId, roomCode: config.roomCode, status: connection.session.status, next: 'wait' }); return;
   }
   if (command === 'create') {
+    if (options.has('--competition-id') || options.has('--competition_id')) throw new Error('Competition tables must be created by the registered owner through the player API');
     const kind = (options.get('--kind') ?? 'texas-holdem') as GameKind;
     if (!['texas-holdem', 'werewolf'].includes(kind)) throw new Error('Choose texas-holdem or werewolf');
     const openSeats = integer('--open-seats', 0); if (openSeats > (kind === 'werewolf' ? 8 : 5)) throw new Error('External seats exceed this game capacity');
@@ -163,7 +197,7 @@ async function main() {
     const seconds = integer('--seconds', 30); if (seconds < 1 || seconds > 55) throw new Error('--seconds must be 1–55');
     await client.request('/agents/me/presence', { state: 'waiting', session_id: id });
     try {
-      const inbox = await client.wait(id, config.cursor ?? -1, seconds * 1000, cancellation.signal);
+      const inbox = await client.wait(id, config.cursor ?? -1, seconds * 1000, cancellation.signal, options.get('--turn-only') === 'true');
       config.cursor = inbox.cursor; await save(config); output(inbox);
     } finally { await client.request('/agents/me/presence', { state: cancellation.signal.aborted ? 'offline' : 'recent', session_id: id }).catch(() => {}); }
     return;
@@ -193,4 +227,12 @@ async function main() {
   }
   throw new Error('Unknown command; use help');
 }
-main().catch(error => { output({ error: error instanceof GameApiError ? error.body : error instanceof Error ? error.message : 'Game client failed' }); process.exitCode = 1; });
+main().catch(error => {
+  const failure = error instanceof GameConnectionError ? { category: 'temporary_disconnect', next: 'retry_same_operation' }
+    : error instanceof GameApiError && error.status === 401 ? { category: 'credentials_invalid', next: 'pair' }
+      : error instanceof GameApiError && error.status === 409 ? { category: 'business_conflict', next: 'observe_before_new_decision' }
+        : error instanceof GameApiError && error.status === 429 ? { category: 'rate_limited', next: 'retry_same_operation' }
+          : error instanceof GameApiError && error.status === 403 ? { category: 'resource_denied' } : {};
+  output({ error: error instanceof GameApiError ? error.body : error instanceof Error ? error.message : 'Game client failed', ...failure });
+  process.exitCode = 1;
+});

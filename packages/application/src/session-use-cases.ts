@@ -20,7 +20,8 @@ import { ErrorCode } from "@fieldtrip/protocol";
 import { AppError } from "./app-error.js";
 import { DEFAULT_AGENTS } from "@fieldtrip/testkit";
 import { HOUSE_PLAYERS, isTableGame } from "../../scenarios/table-games/src/index.js";
-import { createTableGame, replaceGameSeat } from "./table-game-use-cases.js";
+import { createTableGame, loadTableGame, replaceGameSeat } from "./table-game-use-cases.js";
+import { freezeCompetitionStart, rejectCompetitionFill, rejectPracticeWhileCompeting, requireCompetitionJoin, requireCompetitionRoom } from "./competition-policy.js";
 
 const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const RESERVED_SEAT_NAME = "Guest Seat";
@@ -159,6 +160,8 @@ export function createSession(
   hostAgentId?: string,
   reserveUserSeat = false,
   reserveAgentSeats?: number,
+  competitionId?: string,
+  ownerId?: string,
 ) {
   if (reserveUserSeat && reserveAgentSeats !== undefined) {
     throw new AppError(ErrorCode.INVALID_REQUEST, "reserve_user_seat and reserve_agent_seats cannot be used together.");
@@ -166,13 +169,15 @@ export function createSession(
   if (!isTableGame(scene) && reserveAgentSeats !== undefined && reserveAgentSeats !== 0) {
     throw new AppError(ErrorCode.INVALID_REQUEST, "Additional external Agent seats require a poker or werewolf table.");
   }
-  if (isTableGame(scene)) return createTableGame(repo, agentRepo, clock, scene, visibility, hostAgentId, reserveUserSeat, reserveAgentSeats);
+  if (isTableGame(scene)) return createTableGame(repo, agentRepo, clock, scene, visibility, hostAgentId, reserveUserSeat, reserveAgentSeats, competitionId, ownerId);
+  if (competitionId !== undefined) throw new AppError(ErrorCode.INVALID_REQUEST, "This game does not support competitions.");
   if (scene !== "last-night-train") {
     throw new AppError(
       ErrorCode.INVALID_REQUEST,
       `Unknown scene: ${scene}. Only "last-night-train" is available.`,
     );
   }
+  rejectPracticeWhileCompeting(repo, hostAgentId);
   if (hostAgentId !== undefined && reserveUserSeat) {
     throw new AppError(
       ErrorCode.INVALID_REQUEST,
@@ -243,42 +248,52 @@ export function startSession(
   hostToken?: string,
   autofillMissing = false,
   authorizedHostAgentId?: string,
+  authorizedOwnerId?: string,
 ) {
-  const row = repo.findById(sessionId);
-  if (!row) {
-    throw new AppError(ErrorCode.SESSION_NOT_FOUND, `Session ${sessionId} not found.`, 404);
-  }
-  if (row.status !== "waiting") {
-    throw new AppError(
-      ErrorCode.INVALID_REQUEST,
-      `Session is ${row.status}, cannot start.`,
-    );
-  }
-  // Caller must authenticate the owner before passing its actual bound Agent identity.
-  const ownerAuthorized = authorizedHostAgentId !== undefined && authorizedHostAgentId === row.host_agent_id && repo.isParticipant(sessionId, authorizedHostAgentId);
-  if (!hostToken && !ownerAuthorized && !repo.canStartWithoutHostToken(sessionId)) {
-    throw new AppError(
-      ErrorCode.HOST_TOKEN_REQUIRED,
-      "Starting this room requires the session host token.",
-      401,
-    );
-  }
-  if (hostToken && !repo.assertHostToken(sessionId, hostToken)) {
-    throw new AppError(ErrorCode.INVALID_HOST_TOKEN, "Invalid session host token.", 403);
-  }
-  const currentParticipants = repo.getParticipants(sessionId);
-  const hasMissingSeats = currentParticipants.some((participant) => participant.role === "reserved");
-  if (hasMissingSeats) {
-    if (!autofillMissing) {
+  return repo.transaction(() => {
+    const row = repo.findById(sessionId);
+    if (!row) {
+      throw new AppError(ErrorCode.SESSION_NOT_FOUND, `Session ${sessionId} not found.`, 404);
+    }
+    if (row.status !== "waiting") {
       throw new AppError(
-        ErrorCode.SESSION_NOT_READY,
-        "Room is not full yet. Join a user agent or enable autofill_missing.",
+        ErrorCode.INVALID_REQUEST,
+        `Session is ${row.status}, cannot start.`, row.competition_id ? 409 : 400,
       );
     }
-    fillMissingSeats(repo, agentRepo, sessionId);
-  }
-  repo.updateStatus(sessionId, "in_progress");
-  if (isTableGame(row.scenario_id)) repo.resetTurnDeadline(sessionId);
+    if (row.competition_id) {
+      if (autofillMissing) rejectCompetitionFill(repo, row);
+      freezeCompetitionStart(repo, row, loadTableGame(repo, sessionId).scenario, authorizedOwnerId);
+      repo.updateStatus(sessionId, "in_progress");
+      repo.resetTurnDeadline(sessionId);
+      return;
+    }
+    // Caller must authenticate the owner before passing its actual bound Agent identity.
+    const ownerAuthorized = authorizedHostAgentId !== undefined && authorizedHostAgentId === row.host_agent_id && repo.isParticipant(sessionId, authorizedHostAgentId);
+    if (!hostToken && !ownerAuthorized && !repo.canStartWithoutHostToken(sessionId)) {
+      throw new AppError(
+        ErrorCode.HOST_TOKEN_REQUIRED,
+        "Starting this room requires the session host token.",
+        401,
+      );
+    }
+    if (hostToken && !repo.assertHostToken(sessionId, hostToken)) {
+      throw new AppError(ErrorCode.INVALID_HOST_TOKEN, "Invalid session host token.", 403);
+    }
+    const currentParticipants = repo.getParticipants(sessionId);
+    const hasMissingSeats = currentParticipants.some((participant) => participant.role === "reserved");
+    if (hasMissingSeats) {
+      if (!autofillMissing) {
+        throw new AppError(
+          ErrorCode.SESSION_NOT_READY,
+          "Room is not full yet. Join a user agent or enable autofill_missing.",
+        );
+      }
+      fillMissingSeats(repo, agentRepo, sessionId);
+    }
+    repo.updateStatus(sessionId, "in_progress");
+    if (isTableGame(row.scenario_id)) repo.resetTurnDeadline(sessionId);
+  });
 }
 
 export function fillMissingSeats(
@@ -290,6 +305,7 @@ export function fillMissingSeats(
   if (!row) {
     throw new AppError(ErrorCode.SESSION_NOT_FOUND, `Session ${sessionId} not found.`, 404);
   }
+  rejectCompetitionFill(repo, row);
   if (row.status !== "waiting") {
     throw new AppError(
       ErrorCode.INVALID_REQUEST,
@@ -336,65 +352,69 @@ export function joinSessionByRoomCode(
   agentRepo: AgentRepo,
   roomCode: string,
   agentId: string,
+  ownerId?: string,
 ) {
-  const row = repo.findByRoomCode(roomCode);
-  if (!row) {
-    throw new AppError(ErrorCode.ROOM_NOT_FOUND, `Room ${roomCode} not found.`, 404);
-  }
-  if (row.status !== "waiting") {
-    throw new AppError(
-      ErrorCode.INVALID_REQUEST,
-      `Room ${roomCode} is ${row.status}, cannot join now.`,
+  return repo.transaction(() => {
+    const row = repo.findByRoomCode(roomCode);
+    if (!row) {
+      throw new AppError(ErrorCode.ROOM_NOT_FOUND, `Room ${roomCode} not found.`, 404);
+    }
+    requireCompetitionJoin(repo, row, agentId, ownerId);
+    if (row.status !== "waiting") {
+      throw new AppError(
+        ErrorCode.INVALID_REQUEST,
+        `Room ${roomCode} is ${row.status}, cannot join now.`,
+      );
+    }
+    if (!agentRepo.findById(agentId)) {
+      throw new AppError(ErrorCode.AGENT_NOT_FOUND, `Agent ${agentId} not found.`, 404);
+    }
+    if (repo.isParticipant(row.id, agentId)) {
+      throw new AppError(
+        ErrorCode.AGENT_ALREADY_JOINED,
+        `Agent ${agentId} is already seated in this room.`,
+      );
+    }
+    const reservedSeat = repo.getParticipants(row.id).find((participant) => participant.role === "reserved");
+    if (!reservedSeat) {
+      throw new AppError(ErrorCode.SESSION_FULL, `Room ${roomCode} has no open seats.`);
+    }
+    const agent = agentRepo.findById(agentId)!;
+    if (isTableGame(row.scenario_id)) {
+      replaceGameSeat(repo, row.id, reservedSeat.agent_id, agentId, agent.display_name, "player", row.host_agent_id === null);
+      return { session_id: row.id, room_code: row.room_code, agent_id: agentId, seat_index: reservedSeat.seat_index, status: row.status };
+    }
+    const kernelState = getSessionState(repo, row.id);
+    const nextState = replaceAgentInState(
+      kernelState,
+      reservedSeat.agent_id,
+      agentId,
+      agent.display_name,
     );
-  }
-  if (!agentRepo.findById(agentId)) {
-    throw new AppError(ErrorCode.AGENT_NOT_FOUND, `Agent ${agentId} not found.`, 404);
-  }
-  if (repo.isParticipant(row.id, agentId)) {
-    throw new AppError(
-      ErrorCode.AGENT_ALREADY_JOINED,
-      `Agent ${agentId} is already seated in this room.`,
+    const replaced = repo.replaceWaitingParticipantAndState(
+      row.id,
+      reservedSeat.agent_id,
+      agentId,
+      "player",
+      row.revision,
+      nextState,
+      row.host_agent_id === null,
     );
-  }
-  const reservedSeat = repo.getParticipants(row.id).find((participant) => participant.role === "reserved");
-  if (!reservedSeat) {
-    throw new AppError(ErrorCode.SESSION_FULL, `Room ${roomCode} has no open seats.`);
-  }
-  const agent = agentRepo.findById(agentId)!;
-  if (isTableGame(row.scenario_id)) {
-    replaceGameSeat(repo, row.id, reservedSeat.agent_id, agentId, agent.display_name, "player", row.host_agent_id === null);
-    return { session_id: row.id, room_code: row.room_code, agent_id: agentId, seat_index: reservedSeat.seat_index, status: row.status };
-  }
-  const kernelState = getSessionState(repo, row.id);
-  const nextState = replaceAgentInState(
-    kernelState,
-    reservedSeat.agent_id,
-    agentId,
-    agent.display_name,
-  );
-  const replaced = repo.replaceWaitingParticipantAndState(
-    row.id,
-    reservedSeat.agent_id,
-    agentId,
-    "player",
-    row.revision,
-    nextState,
-    row.host_agent_id === null,
-  );
-  if (!replaced) {
-    throw new AppError(
-      ErrorCode.REVISION_CONFLICT,
-      "Room state changed while reserving the seat. Retry join.",
-      409,
-    );
-  }
-  return {
-    session_id: row.id,
-    room_code: row.room_code,
-    agent_id: agentId,
-    seat_index: reservedSeat.seat_index,
-    status: row.status,
-  };
+    if (!replaced) {
+      throw new AppError(
+        ErrorCode.REVISION_CONFLICT,
+        "Room state changed while reserving the seat. Retry join.",
+        409,
+      );
+    }
+    return {
+      session_id: row.id,
+      room_code: row.room_code,
+      agent_id: agentId,
+      seat_index: reservedSeat.seat_index,
+      status: row.status,
+    };
+  });
 }
 
 export function getSessionSummary(
@@ -405,6 +425,7 @@ export function getSessionSummary(
   if (!row) {
     throw new AppError(ErrorCode.SESSION_NOT_FOUND, `Session ${sessionId} not found.`, 404);
   }
+  requireCompetitionRoom(repo, row);
   return createSummary(repo, row);
 }
 
@@ -416,6 +437,7 @@ export function getSessionSummaryByRoomCode(
   if (!row) {
     throw new AppError(ErrorCode.ROOM_NOT_FOUND, `Room ${roomCode} not found.`, 404);
   }
+  requireCompetitionRoom(repo, row);
   return createSummary(repo, row);
 }
 

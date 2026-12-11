@@ -8,6 +8,31 @@ import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
 const exec = promisify(execFile);
 
+it('new CLI pairs through an old server guide without requiring new fields', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'tavern-legacy-guide-'));
+  let claims = 0;
+  const server = createServer(async (request, response) => {
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    if (request.url === '/v1/agent-connection-guide') {
+      response.end(JSON.stringify({ protocol: 'tavern-http-v1', pairing: ['existing instructions'] }));
+      return;
+    }
+    claims++;
+    let body = ''; for await (const chunk of request) body += chunk;
+    response.end(JSON.stringify({ pairingId: 'legacy-pairing', agentId: 'legacy-agent', verificationCode: '123456', status: 'claimed', expiresAt: '2099-01-01T00:00:00.000Z' }));
+  });
+  try {
+    await new Promise<void>(resolveListen => server.listen(process.env.TEST_LOW_PORTS === '1' ? randomInt(20000, 40000) : 0, '127.0.0.1', resolveListen));
+    const address = server.address(); if (!address || typeof address === 'string') throw new Error('No test server address');
+    const result = await exec(process.execPath, ['--import', 'tsx', resolve('apps/agent-cli/src/main.ts'), 'pair', '--code', '0123456789abcdef0123456789abcdef', '--name', 'Legacy Agent', '--server', `http://127.0.0.1:${address.port}`, '--config', join(directory, 'agent.json')]);
+    expect(JSON.parse(result.stdout)).toMatchObject({ status: 'claimed', capabilities: [], pairingPollMinMs: 3000, legacy: true });
+    expect(claims).toBe(1);
+  } finally {
+    server.closeAllConnections(); await new Promise<void>(done => server.close(() => done()));
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 20_000);
+
 it('CLI preserves an unfinished request across other commands, restart and successful retries', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'tavern-cli-test-'));
   const received: { text: string; idempotency_key: string }[] = [];

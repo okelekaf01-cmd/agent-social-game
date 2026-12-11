@@ -3,7 +3,7 @@ import type { SessionRow } from "@fieldtrip/infrastructure";
 import type { AppDeps } from "../app.js";
 
 export function runTableGameCycle(deps: AppDeps): void {
-  const rooms = deps.db.prepare("SELECT * FROM sessions WHERE status = 'in_progress' AND scenario_id IN ('texas-holdem', 'werewolf')").all() as SessionRow[];
+  const rooms = deps.db.prepare("SELECT * FROM sessions WHERE status = 'in_progress' AND competition_id IS NULL AND scenario_id IN ('texas-holdem', 'werewolf')").all() as SessionRow[];
   for (const room of rooms) {
     try {
       const { scenario: game, revision } = loadTableGame(deps.sessionRepo, room.id);
@@ -18,7 +18,7 @@ export function runTableGameCycle(deps: AppDeps): void {
         deps.communication.shout(room.id, actor, `game-shout:${stage}`, text);
         continue;
       }
-      const outcome = submitTableGameAction(deps.sessionRepo, deps.eventLog, deps.clock, room.id, actor, `game-runner:${revision}:${actor}`, revision, chooseGameIntent(observation, revision));
+      const outcome = submitTableGameAction(deps.sessionRepo, deps.eventLog, deps.clock, room.id, actor, `game-runner:${revision}:${actor}`, revision, chooseGameIntent(observation, revision), "script");
       if (outcome.accepted) deps.eventBroker.publish(room.id, deps.eventLog.all(room.id).slice(-outcome.events.length));
     } catch (error) { console.error("Table game runner", room.id, error); }
   }

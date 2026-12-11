@@ -31,6 +31,7 @@ export const sessionCreateSchema = z.object({
   host_agent_id: z.string().min(1).max(64).optional(),
   reserve_user_seat: z.boolean().optional(),
   reserve_agent_seats: z.number().int().min(0).max(9).optional(),
+  competition_id: z.string().min(1).max(100).optional(),
 });
 
 export const sessionJoinSchema = z.object({

@@ -10,7 +10,13 @@ import { loadTableGame } from '../../../../packages/application/src/table-game-u
 import type { PlayerRow } from '@fieldtrip/infrastructure';
 import type { AppDeps } from '../app.js';
 import { joinPlayerRoom, playerRoom, requireRoomHost } from './player-room.js';
+import { requireCompetition, requireCompetitionAgent, requireCompetitionCreation, requireCompetitionHost, requireCompetitionRematch, requireCompetitionRoom } from '../../../../packages/application/src/competition-policy.js';
 export const cookieName = 'tavern_player';
+declare module 'fastify' {
+  interface FastifyInstance {
+    publicWebOrigin?: string;
+  }
+}
 export function playerToken(request: FastifyRequest): string {
   return request.headers.cookie?.split(';').map(c => c.trim()).find(c => c.startsWith(cookieName + '='))?.slice(cookieName.length + 1) || '';
 }
@@ -26,8 +32,11 @@ export function loggedInPlayer(deps: AppDeps, request: FastifyRequest): PlayerRo
 }
 export function assertPlayerOrigin(request: FastifyRequest): void {
   const origin = request.headers.origin;
-  const allowed = new Set([`${request.protocol}://${request.headers.host}`, 'http://127.0.0.1:5174', 'http://localhost:5174',
-    ...(process.env.PLAYER_WEB_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean)]);
+  const configuredOrigin = request.server.publicWebOrigin;
+  const allowed = new Set(configuredOrigin ? [configuredOrigin] : [
+    `${request.protocol}://${request.headers.host}`, 'http://127.0.0.1:5174', 'http://localhost:5174',
+    ...(process.env.PLAYER_WEB_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean),
+  ]);
   if (request.headers['sec-fetch-site'] === 'cross-site' || (origin && !allowed.has(origin))) {
     throw new AppError(ErrorCode.UNAUTHORIZED, '请从酒馆页面管理自己的身份与 Agent。', 403);
   }
@@ -72,22 +81,37 @@ export function playerRoutes(app: FastifyInstance, deps: AppDeps): void {
   });
   app.get('/v1/player/profile', async (request, reply) => { reply.header('Cache-Control', 'no-store'); return playerProfile(deps, playerAccount(deps, request)); });
   app.post('/v1/player/sessions', async (request) => {
-    const owner = playerAccount(deps, request), connection = deps.pairingRepo.connection(owner.id);
-    const { kind, reserve_agent_seats } = z.object({ kind: z.enum(['texas-holdem', 'werewolf']), reserve_agent_seats: z.number().int().min(0).max(8).optional() }).parse(request.body);
-    if (connection && !connection.checked_at) throw new AppError(ErrorCode.INVALID_REQUEST, '请让个人 Agent 先完成接口自检。', 409);
+    const owner = playerAccount(deps, request);
+    const { kind, reserve_agent_seats, competition_id, public_replay } = z.object({ kind: z.enum(['texas-holdem', 'werewolf']),
+      reserve_agent_seats: z.number().int().min(0).max(8).optional(), competition_id: z.string().min(1).max(100).optional(),
+      public_replay: z.boolean().default(false) }).parse(request.body);
+    if (public_replay && !competition_id) throw new AppError(ErrorCode.INVALID_REQUEST, 'public_replay is only supported on competition tables.');
     return deps.sessionRepo.transaction(() => {
+      const connection = deps.pairingRepo.connection(owner.id);
       const agentId = connection?.agent_id ?? owner.agent_id;
-      const active = deps.db.prepare(`SELECT s.id, s.room_code, s.scenario_id, s.status FROM sessions s JOIN session_participants p ON p.session_id = s.id
-        WHERE p.agent_id = ? AND s.status IN ('waiting', 'in_progress') ORDER BY s.rowid DESC LIMIT 1`).get(agentId) as { id: string; room_code: string; scenario_id: string; status: string } | undefined;
-      if (active) {
-        if (active.scenario_id !== kind) throw new AppError(ErrorCode.INVALID_REQUEST, '你的 Agent 已经在另一间房，请先完成当前对局。', 409);
-        return { session_id: active.id, room_code: active.room_code, agent_id: agentId };
+      if (competition_id !== undefined && !deps.sessionRepo.competitions.internalEnabled) requireCompetition(deps.sessionRepo, competition_id);
+      const active = deps.sessionRepo.competitions.activeTable(agentId, owner.id, competition_id !== undefined);
+      if (active && (active.scenario_id !== kind || active.competition_id !== (competition_id ?? null))) {
+        throw new AppError(ErrorCode.INVALID_REQUEST, '主人已在另一间房，请先完成当前对局。', 409);
       }
-      const room = createTableGame(deps.sessionRepo, deps.agentRepo, deps.clock, kind, 'public', agentId, false, reserve_agent_seats ?? (kind === 'werewolf' ? 8 : 5));
+      if (competition_id !== undefined) {
+        requireCompetitionCreation(deps.sessionRepo, competition_id, kind, agentId, owner.id, false, reserve_agent_seats);
+        if (active) requireCompetitionHost(deps.sessionRepo, active, owner.id);
+        if (active && (active.visibility === 'public') !== public_replay) {
+          throw new AppError(ErrorCode.INVALID_REQUEST, '当前参赛房间已固定回放权限。', 409);
+        }
+      } else if (connection && !connection.checked_at) {
+        throw new AppError(ErrorCode.INVALID_REQUEST, '请让个人 Agent 先完成接口自检。', 409);
+      }
+      if (active) {
+        return { session_id: active.id, room_code: active.room_code, agent_id: agentId, competitionId: active.competition_id };
+      }
+      const room = createTableGame(deps.sessionRepo, deps.agentRepo, deps.clock, kind, 'public', agentId, false,
+        reserve_agent_seats ?? (kind === 'werewolf' ? 8 : 5), competition_id, owner.id, public_replay);
       // Only this explicitly created demo Agent is driven by the local scripted runner.
       if (!connection) deps.db.prepare("UPDATE session_participants SET role = 'resident' WHERE session_id = ? AND agent_id = ?").run(room.session_id, agentId);
-      deps.playerRepo.ownTable(room.session_id, owner.id, agentId);
-      return { session_id: room.session_id, room_code: room.room_code, agent_id: agentId };
+      if (competition_id === undefined) deps.playerRepo.ownTable(room.session_id, owner.id, agentId);
+      return { session_id: room.session_id, room_code: room.room_code, agent_id: agentId, competitionId: competition_id ?? null };
     });
   });
   const roomCode = (request: FastifyRequest) => z.object({ code: z.string().regex(/^[a-fA-F0-9]{6}$/) }).parse(request.params).code.toUpperCase();
@@ -100,16 +124,20 @@ export function playerRoutes(app: FastifyInstance, deps: AppDeps): void {
       const room = playerRoom(deps, owner, code);
       if (!room.isHost) throw new AppError(ErrorCode.UNAUTHORIZED, '只有房主可以再开一桌。', 403);
       if (room.status !== 'completed') throw new AppError(ErrorCode.INVALID_REQUEST, '本局结束后才能再开。', 409);
+      const old = deps.sessionRepo.findById(room.sessionId)!;
+      requireCompetitionRematch(deps.sessionRepo, old, owner.id);
       const previous = deps.eventLog.all(room.sessionId).find(e => e.type === 'rematch_created');
       if (previous) return { room: playerRoom(deps, owner, JSON.parse(previous.event_json).roomCode), event: null };
-      const old = deps.sessionRepo.findById(room.sessionId)!;
       const seats = deps.sessionRepo.getParticipants(room.sessionId).sort((a, b) => a.seat_index - b.seat_index);
       // Never put an Agent in two active rooms. Friends who moved on leave an open seat.
       const busy = (id: string) => deps.db.prepare("SELECT s.id FROM sessions s JOIN session_participants p ON p.session_id=s.id WHERE p.agent_id=? AND s.status IN ('waiting','in_progress')").get(id);
       const revoked = (id: string) => { const agent = deps.agentRepo.findById(id); return !agent || JSON.parse(agent.public_profile_json).traits?.includes('personal_agent') && !deps.pairingRepo.forAgent(id); };
       if (!old.host_agent_id || old.host_agent_id !== room.myAgentId || revoked(old.host_agent_id)) throw new AppError(ErrorCode.UNAUTHORIZED, '房主 Agent 的连接已失效，请重新连接后建房。', 403);
-      if (busy(old.host_agent_id)) throw new AppError(ErrorCode.INVALID_REQUEST, '房主已在另一间房。', 409);
-      const created = createTableGame(deps.sessionRepo, deps.agentRepo, deps.clock, room.kind, old.visibility, old.host_agent_id, false, room.seatCapacity - 1);
+      if (busy(old.host_agent_id) || (old.competition_id && seats.some(p => busy(p.agent_id)))) {
+        throw new AppError(ErrorCode.INVALID_REQUEST, '再开名单中有 Agent 已在另一间房。', 409);
+      }
+      const created = createTableGame(deps.sessionRepo, deps.agentRepo, deps.clock, room.kind, old.visibility, old.host_agent_id,
+        false, room.seatCapacity - 1, old.competition_id ?? undefined, owner.id);
       const fresh = deps.sessionRepo.getParticipants(created.session_id).sort((a,b) => a.seat_index-b.seat_index);
       const host = seats.find(p => p.agent_id === old.host_agent_id)!;
       if (host.role === 'resident') deps.db.prepare("UPDATE session_participants SET role='resident' WHERE session_id=? AND agent_id=?").run(created.session_id, host.agent_id);
@@ -117,7 +145,7 @@ export function playerRoutes(app: FastifyInstance, deps: AppDeps): void {
         if (p.role === 'reserved' || p.role === 'player' && (busy(p.agent_id) || revoked(p.agent_id))) return;
         replaceGameSeat(deps.sessionRepo, created.session_id, fresh[i + 1]!.agent_id, p.agent_id, deps.agentRepo.findById(p.agent_id)!.display_name, p.role);
       });
-      deps.playerRepo.ownTable(created.session_id, owner.id, old.host_agent_id);
+      if (!old.competition_id) deps.playerRepo.ownTable(created.session_id, owner.id, old.host_agent_id);
       const event = deps.eventLog.append(room.sessionId, 'rematch_created', { type: 'rematch_created', roomCode: created.room_code });
       return { room: playerRoom(deps, owner, created.room_code), event };
     });
@@ -140,7 +168,7 @@ export function playerRoutes(app: FastifyInstance, deps: AppDeps): void {
     const result = deps.sessionRepo.transaction(() => {
       const room = playerRoom(deps, owner, code); requireRoomHost(room);
       if (!room.canStart) throw new AppError(ErrorCode.SESSION_NOT_READY, room.startBlockReason, 409);
-      startSession(deps.sessionRepo, deps.agentRepo, room.sessionId, undefined, false, room.myAgentId);
+      startSession(deps.sessionRepo, deps.agentRepo, room.sessionId, undefined, false, room.myAgentId, owner.id);
       const event = deps.eventLog.append(room.sessionId, 'session_started', { type: 'session_started', revision: 0 });
       return { room: playerRoom(deps, owner, code), event };
     });
@@ -150,6 +178,8 @@ export function playerRoutes(app: FastifyInstance, deps: AppDeps): void {
     const owner = playerAccount(deps, request), code = roomCode(request);
     const result = deps.sessionRepo.transaction(() => {
       const room = playerRoom(deps, owner, code); requireRoomHost(room);
+      const row = deps.sessionRepo.findById(room.sessionId)!;
+      if (requireCompetitionRoom(deps.sessionRepo, row)) requireCompetitionHost(deps.sessionRepo, row, owner.id);
       deps.sessionRepo.updateStatus(room.sessionId, 'cancelled');
       const event = deps.eventLog.append(room.sessionId, 'session_cancelled', { type: 'session_cancelled' });
       return { room: playerRoom(deps, owner, code), event };
@@ -172,12 +202,30 @@ export function playerRoutes(app: FastifyInstance, deps: AppDeps): void {
       return playerRoom(deps, owner, code);
     });
   });
-  app.get('/v1/player/sessions/:id/view', async (request, reply): Promise<SeatView> => {
+  const ownerSeat = (request: FastifyRequest) => {
     const owner = playerAccount(deps, request), { id } = request.params as { id: string };
     const connection = deps.pairingRepo.connection(owner.id), agentId = connection?.agent_id ?? owner.agent_id;
     const owns = connection ? true : deps.playerRepo.ownsTable(id, owner.id, agentId);
     if (!owns || !deps.sessionRepo.isParticipant(id, agentId)) throw new AppError(ErrorCode.UNAUTHORIZED, '这不是你的 Agent 席位。', 403);
+    const row = deps.sessionRepo.findById(id);
+    return { id, agentId, row };
+  };
+  const tableCursor = (request: FastifyRequest) => {
     const { cursor } = z.object({ cursor: z.coerce.number().int().min(-1).optional() }).parse(request.query);
+    return cursor;
+  };
+  // The owner cookie is scoped to /v1/player. Only the current competition seat can read this projection.
+  app.get('/v1/player/sessions/:id/table', async (request) => {
+    const { id, agentId, row } = ownerSeat(request);
+    if (!row?.competition_id) throw new AppError(ErrorCode.SESSION_NOT_FOUND, '找不到这间开放赛房间。', 404);
+    requireCompetitionAgent(deps.sessionRepo, row, agentId);
+    const table = tableGameView(deps.sessionRepo, deps.eventLog, id, tableCursor(request));
+    return { ...table, players: table.players.map(({ hole, ...player }) => player) };
+  });
+  app.get('/v1/player/sessions/:id/view', async (request, reply): Promise<SeatView> => {
+    const { id, agentId, row } = ownerSeat(request);
+    if (row) requireCompetitionRoom(deps.sessionRepo, row);
+    const cursor = tableCursor(request);
     const table = tableGameView(deps.sessionRepo, deps.eventLog, id, cursor);
     if (cursor !== undefined && cursor > table.latestCursor) throw new AppError(ErrorCode.INVALID_REQUEST, '回放游标尚不存在。');
     const state = deps.sessionRepo.privateFrame(id, table.revision) as GameState | null;

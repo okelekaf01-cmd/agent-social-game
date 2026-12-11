@@ -29,6 +29,8 @@ export interface SeatView {
 
 export interface PlayerRoom {
   sessionId: string; roomCode: string; kind: 'texas-holdem' | 'werewolf';
+  competitionId: string | null;
+  publicReplay?: boolean;
   status: 'waiting' | 'in_progress' | 'completed' | 'cancelled'; seatCapacity: number;
   myAgentId: string; seated: boolean; isHost: boolean; canJoin: boolean;
   canStart: boolean; startBlockReason: string;

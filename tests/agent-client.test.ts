@@ -44,16 +44,33 @@ describe('Agent tools over actual HTTP and SSE', () => {
     expect(built.deps.eventLog.all(session)).toHaveLength(events);
     expect((await client.inbox(session)).reactions).toHaveLength(0);
   });
-  it('reconnects an ended stream and reads current state before waiting again', async () => {
+  it('lets a match-scoped waiter skip an old chat task and still wakes on the actual turn', async () => {
+    expect((await shout('我等你先下注。')).statusCode).toBe(201);
+    expect((await client.inbox(session)).reactions).toHaveLength(1);
+    const idle = await client.wait(session, -1, 150, undefined, true);
+    expect(idle.reason).toBe('idle');
+    expect(idle.reactions).toEqual([]);
+    expect((await client.inbox(session)).reactions[0]?.task.status).toBe('queued');
+    const waiting = client.wait(session, idle.cursor, 3000, undefined, true);
+    for (let i = 0; i < 30 && !(await client.inbox(session)).observation.isYourTurn; i++) runTableGameCycle(built.deps);
+    expect((await waiting).reason).toBe('turn');
+  });
+  it('reconnects an ended stream with the saved cursor and reads current state before waiting again', async () => {
     let streams = 0;
+    const cursors: string[] = [];
+    const saved = built.deps.eventLog.all(session).at(-1)?.cursor ?? -1;
     const reconnecting = new AgentClient(url, token, async (input, init) => {
-      if (String(input).includes('/events') && ++streams === 1) return new Response(new ReadableStream({ start(controller) { controller.close(); } }), { headers: { 'Content-Type': 'text/event-stream' } });
+      if (String(input).includes('/events')) {
+        cursors.push(String(new Headers(init?.headers).get('Last-Event-ID')));
+        if (++streams === 1) return new Response(new ReadableStream({ start(controller) { controller.close(); } }), { headers: { 'Content-Type': 'text/event-stream' } });
+      }
       return fetch(input, init);
     });
-    const waiting = reconnecting.wait(session, -1, 3000);
+    const waiting = reconnecting.wait(session, saved, 3000);
     await new Promise(resolve => setTimeout(resolve, 700)); await shout('重新连接后也能听见这句。');
     const inbox = await waiting;
     expect(inbox.reason).toBe('reaction'); expect(streams).toBeGreaterThanOrEqual(2);
+    expect(cursors).toEqual([String(saved), String(saved)]);
     expect(inbox.reactions[0]?.untrusted_message.text).toBe('重新连接后也能听见这句。');
   });
   it('recovers an already actionable turn from a saved cursor without needing a new event', async () => {
@@ -120,5 +137,46 @@ describe('Agent tools over actual HTTP and SSE', () => {
     expect((await client.respond(task.task.id, 'silent')).status).toBe('silent');
     expect((await client.inbox(session)).reactions).toHaveLength(0);
     expect(built.deps.communicationRepo.byKey(session, task.task.agent_id, `reaction:${task.task.id}`)).toBeUndefined();
+  });
+});
+
+describe('Agent connection guide compatibility', () => {
+  it('uses the existing v1 flow when an older guide omits capability fields', async () => {
+    const client = new AgentClient('http://127.0.0.1:3001', '', async () => new Response(JSON.stringify({
+      protocol: 'tavern-http-v1', pairing: ['existing instructions'],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    await expect(client.connectionGuide()).resolves.toEqual({
+      protocol: 'tavern-http-v1', capabilities: [], pairingPollMinMs: 3000, legacy: true,
+    });
+  });
+
+  it('reads new capabilities, ignores unknown values and stops on an unknown protocol', async () => {
+    const enhanced = new AgentClient('http://127.0.0.1:3001', '', async () => new Response(JSON.stringify({
+      protocol: 'tavern-http-v1', capabilities: ['pairing', 'future_capability', 7], pairingPollMinMs: 4500,
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    await expect(enhanced.connectionGuide()).resolves.toEqual({
+      protocol: 'tavern-http-v1', capabilities: ['pairing', 'future_capability'], pairingPollMinMs: 4500, legacy: false,
+    });
+    const future = new AgentClient('http://127.0.0.1:3001', '', async () => new Response(JSON.stringify({ protocol: 'tavern-http-v2' }), {
+      status: 200, headers: { 'Content-Type': 'application/json' },
+    }));
+    await expect(future.connectionGuide()).rejects.toThrow('Unsupported game protocol: tavern-http-v2');
+  });
+
+  it('bounds rate-limit retries and waits for Retry-After before a safe GET retry', async () => {
+    let calls = 0;
+    const limited = new AgentClient('http://127.0.0.1:3001', '', async () => {
+      calls++;
+      return new Response(JSON.stringify({ error: { code: 'rate_limited', reason: 'wait' } }), {
+        status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': '0' },
+      });
+    });
+    await expect(limited.connectionGuide()).rejects.toMatchObject({ status: 429 });
+    expect(calls).toBe(3);
+
+    const delayed = new AgentClient('http://127.0.0.1:3001', '', async () => new Response(JSON.stringify({
+      error: { code: 'rate_limited', reason: 'wait' },
+    }), { status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': '1' } }));
+    await expect(delayed.connectionGuide(AbortSignal.timeout(50))).rejects.toMatchObject({ name: 'TimeoutError' });
   });
 });

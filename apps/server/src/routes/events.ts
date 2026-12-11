@@ -4,6 +4,7 @@ import type { ServerResponse } from "node:http";
 import { eventsQuerySchema, ErrorCode } from "@fieldtrip/protocol";
 import type { AppDeps } from "../app.js";
 import { authorizeSpectator } from "../middleware/spectator.js";
+import { extractToken } from "../middleware/auth.js";
 import type { EventRow } from "@fieldtrip/infrastructure";
 import { isTableGame } from "../../../../packages/scenarios/table-games/src/index.js";
 
@@ -33,7 +34,9 @@ export function eventRoutes(app: FastifyInstance, deps: AppDeps): void {
     const afterCursor = Math.max(query.after ?? -1, Number.isInteger(reconnectCursor) ? reconnectCursor : -1);
 
     // Send historical events first
-    const historical = deps.eventLog.queryAfter(sessionId, afterCursor);
+    const publicCompetitionReplay = !!session.competition_id && session.visibility === "public";
+    const visible = (event: EventRow) => !publicCompetitionReplay || event.type !== "rematch_created";
+    const historical = deps.eventLog.queryAfter(sessionId, afterCursor).filter(visible);
     const serialize = (event: EventRow) => {
       if (!isTableGame(session.scenario_id) || event.type !== "command_committed") return JSON.stringify(event);
       // Older local frames may contain runner keys with the private night actor's ID.
@@ -61,7 +64,8 @@ export function eventRoutes(app: FastifyInstance, deps: AppDeps): void {
         : afterCursor;
 
     // If session is completed, send a completion event and close
-    if (session.status === "completed" && !canConverse(session, deps.clock.epochMs()) || session.status === "cancelled") {
+    const anonymousReplay = publicCompetitionReplay && !extractToken(request);
+    if (session.status === "completed" && (anonymousReplay || !canConverse(session, deps.clock.epochMs())) || session.status === "cancelled") {
       reply.raw.write(
         `event: ${session.status === 'cancelled' ? 'cancelled' : 'completed'}\ndata: ${JSON.stringify({ session_id: sessionId })}\n\n`,
       );
@@ -71,7 +75,7 @@ export function eventRoutes(app: FastifyInstance, deps: AppDeps): void {
 
     // Subscribe to live events
     const unsubscribe = deps.eventBroker.subscribe(sessionId, (event) => {
-      if (event.cursor > lastCursor) {
+      if (visible(event) && event.cursor > lastCursor) {
         lastCursor = event.cursor;
         try {
           reply.raw.write(`id: ${event.cursor}\ndata: ${serialize(event)}\n\n`);

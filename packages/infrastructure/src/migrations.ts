@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import { randomBytes } from "node:crypto";
 import { applySocialSchema } from './social-schema.js';
+import { applyCompetitionProfileSchema, applyCompetitionSchema } from './competition-schema.js';
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS agents (
@@ -228,4 +229,6 @@ export function applySchemaMigrations(db: Database.Database): void {
   if (!hasIndex(db, "idx_session_participants_seat")) {
     db.exec("CREATE UNIQUE INDEX idx_session_participants_seat ON session_participants(session_id, seat_index)");
   }
+  applyCompetitionSchema(db);
+  applyCompetitionProfileSchema(db);
 }

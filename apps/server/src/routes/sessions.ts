@@ -56,6 +56,7 @@ export function sessionRoutes(app: FastifyInstance, deps: AppDeps): void {
       body.host_agent_id,
       body.reserve_user_seat ?? false,
       body.reserve_agent_seats,
+      body.competition_id,
     );
     reply.status(201).send(result);
   });
@@ -143,9 +144,11 @@ export function sessionRoutes(app: FastifyInstance, deps: AppDeps): void {
       const agent = authenticateAgent(deps.agentRepo, token);
       const observation = isTableGame(deps.sessionRepo.findById(id)?.scenario_id ?? "") ? tableGameObservation(deps.sessionRepo, id, agent.id) : getObservation(deps.sessionRepo, id, agent.id);
       if ('game' in observation) {
+        observation.actionRemainingMs = observation.deadline ? Math.max(0, Date.parse(observation.deadline) - deps.clock.epochMs()) : null;
         // Only replay's public feed is used; secret actions/role projections never enter this history.
-        observation.publicHistory = tableGameView(deps.sessionRepo, deps.eventLog, id).feed
-          .filter(entry => entry.type === 'action' || entry.type === 'speech' || entry.type === 'system').slice(-40);
+        const publicHistory = tableGameView(deps.sessionRepo, deps.eventLog, id).feed
+          .filter(entry => entry.type === 'action' || entry.type === 'speech' || entry.type === 'system');
+        observation.publicHistory = observation.game.kind === 'texas-holdem' ? publicHistory : publicHistory.slice(-40);
       }
       const messages = deps.db.prepare("SELECT id, agent_id, kind, parent_id, text, created_at FROM table_messages WHERE session_id = ? ORDER BY rowid DESC LIMIT 30").all(id).reverse();
       reply.send({ ...observation, communications: {

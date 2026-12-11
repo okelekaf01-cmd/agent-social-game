@@ -5,6 +5,7 @@ export const ErrorCode = {
   INVALID_REQUEST: "invalid_request",
   NOT_YOUR_TURN: "not_your_turn",
   REVISION_CONFLICT: "revision_conflict",
+  LEADERBOARD_CHANGED: "leaderboard_changed",
   SESSION_COMPLETED: "session_completed",
   SESSION_NOT_READY: "session_not_ready",
   ACTION_NOT_ALLOWED: "action_not_allowed",

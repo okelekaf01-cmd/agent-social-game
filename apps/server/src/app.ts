@@ -13,6 +13,7 @@ import {
   PresenceRepo,
 } from "@fieldtrip/infrastructure";
 import { TableCommunication } from "@fieldtrip/application";
+import { z } from "zod/v4";
 import { tableRoutes } from "./routes/table.js";
 import { startReactionRunner } from "./workers/reaction-runner.js";
 import { loadConfig } from "./config.js";
@@ -31,6 +32,7 @@ import { connectionRoutes } from './routes/connection.js';
 import { accountRoutes } from './routes/account.js';
 import { socialRoutes } from './routes/social.js';
 import { socialMessagingRoutes } from './routes/social-messaging.js';
+import { competitionRoutes } from './routes/competitions.js';
 
 export interface AppDeps {
   db: Database.Database;
@@ -50,10 +52,17 @@ function isErrorLike(value: unknown): value is Error & Record<string, unknown> {
   return typeof value === "object" && value !== null && "message" in value;
 }
 
-export function buildApp(database: Database.Database, options: { logger?: boolean } = {}) {
+export function buildApp(database: Database.Database, options: {
+  logger?: boolean;
+  enableInternalCompetition?: boolean;
+  enableOpenCompetition?: boolean;
+  trustedProxyIps?: string[];
+  publicWebOrigin?: string;
+} = {}) {
   const clock = systemClock;
   const eventLog = new EventLog(database, clock);
-  const sessionRepo = new SessionRepo(database, clock);
+  const sessionRepo = new SessionRepo(database, clock, options.enableInternalCompetition === true, options.enableOpenCompetition === true);
+  sessionRepo.competitions.reconcileCompleted();
   const eventBroker = new EventBroker();
   const communicationRepo = new CommunicationRepo(database);
 
@@ -65,20 +74,22 @@ export function buildApp(database: Database.Database, options: { logger?: boolea
     eventBroker,
     clock,
     communicationRepo,
-    playerRepo: new PlayerRepo(database, clock),
-    pairingRepo: new PairingRepo(database, clock),
-    presenceRepo: new PresenceRepo(database, clock),
+    playerRepo: sessionRepo.competitions.players,
+    pairingRepo: sessionRepo.competitions.pairings,
+    presenceRepo: sessionRepo.competitions.presence,
     communication: new TableCommunication(communicationRepo, sessionRepo, eventLog, clock,
       (id, rows) => eventBroker.publish(id, rows)),
   };
 
   const app = Fastify({
     logger: options.logger === false ? false : { level: process.env.LOG_LEVEL ?? "info" },
+    trustProxy: options.trustedProxyIps?.length ? options.trustedProxyIps : false,
   });
+  app.decorate("publicWebOrigin", options.publicWebOrigin);
 
   // CORS
   app.register(cors, {
-    origin: true,
+    origin: options.publicWebOrigin ? [options.publicWebOrigin] : true,
     credentials: true,
   });
   app.addHook('onRequest', async (request, reply) => {
@@ -126,6 +137,11 @@ export function buildApp(database: Database.Database, options: { logger?: boolea
     }
   });
   app.get("/v1/health", async () => ({ status: "ok" }));
+  app.get("/v1/competitions", async (request, reply) => {
+    const { game } = z.object({ game: z.string().min(1).max(64).optional() }).parse(request.query);
+    reply.header("Cache-Control", "no-store");
+    return { items: sessionRepo.competitions.list(game) };
+  });
 
   // Register routes
   agentRoutes(app, deps);
@@ -140,6 +156,7 @@ export function buildApp(database: Database.Database, options: { logger?: boolea
   accountRoutes(app, deps);
   socialRoutes(app, deps);
   socialMessagingRoutes(app, deps);
+  competitionRoutes(app, deps);
 
   return { app, deps };
 }
@@ -147,7 +164,12 @@ export function buildApp(database: Database.Database, options: { logger?: boolea
 export function createApp() {
   const config = loadConfig();
   const db = getDb(config.dbPath);
-  return { ...buildApp(db), config };
+  return { ...buildApp(db, {
+    enableInternalCompetition: config.enableInternalCompetition,
+    enableOpenCompetition: config.enableOpenCompetition,
+    trustedProxyIps: config.trustedProxyIps,
+    publicWebOrigin: config.publicWebOrigin,
+  }), config };
 }
 
 export function startApp() {

@@ -1,6 +1,6 @@
 export { getDb, getInMemoryDb, closeDb } from "./db.js";
 export { AgentRepo } from "./agent-repo.js";
-export { SessionRepo, computeDeadlineISO } from "./session-repo.js";
+export { SessionRepo, computeDeadlineISO, DEFAULT_ROUND_MS } from "./session-repo.js";
 export { EventLog } from "./event-log.js";
 export type { Clock } from "./clock.js";
 export { systemClock, fakeClock } from "./clock.js";

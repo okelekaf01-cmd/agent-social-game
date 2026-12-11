@@ -3,20 +3,27 @@ import type Database from "better-sqlite3";
 import type { AgentId } from "@fieldtrip/game-kernel";
 import type { Clock } from "./clock.js";
 import type { SessionRow, ParticipantRow } from "./db-types.js";
+import { CompetitionRepo, OPEN_HOLDEM_COMPETITION } from "./competition-repo.js";
 
-const DEFAULT_ROUND_MS = 60_000; // 60s per round timeout
+export const DEFAULT_ROUND_MS = 60_000; // 60s per round timeout
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
 export class SessionRepo {
+  readonly competitions: CompetitionRepo;
+
   public constructor(
     private readonly db: Database.Database,
     private readonly clock: Clock,
-  ) {}
+    enableInternalCompetition = false,
+    enableOpenCompetition = false,
+  ) {
+    this.competitions = new CompetitionRepo(db, clock, enableInternalCompetition, enableOpenCompetition);
+  }
 
   public transaction<T>(work: () => T): T {
-    return this.db.transaction(work)();
+    return this.db.transaction(work).immediate();
   }
   public savePrivateFrame(sessionId: string, revision: number, state: unknown): void {
     this.db.prepare('INSERT INTO table_private_frames VALUES (?, ?, ?) ON CONFLICT(session_id, revision) DO UPDATE SET state_json = excluded.state_json').run(sessionId, revision, JSON.stringify(state));
@@ -42,12 +49,13 @@ export class SessionRepo {
     hostToken: string,
     initialState: unknown,
     deadlineISO: string,
+    competitionId: string | null = null,
   ): SessionRow {
     const now = this.clock.nowISO();
     this.db
       .prepare(
-        `INSERT INTO sessions (id, room_code, scenario_id, scenario_version, visibility, state_json, revision, status, seat_capacity, host_agent_id, host_token_hash, deadline, created_at)
-         VALUES (?, ?, ?, 1, ?, ?, 0, 'waiting', ?, ?, ?, ?, ?)`,
+        `INSERT INTO sessions (id, room_code, scenario_id, scenario_version, visibility, state_json, revision, status, seat_capacity, host_agent_id, host_token_hash, deadline, created_at, competition_id)
+         VALUES (?, ?, ?, 1, ?, ?, 0, 'waiting', ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -60,6 +68,7 @@ export class SessionRepo {
         hashToken(hostToken),
         deadlineISO,
         now,
+        competitionId,
       );
     return {
       id,
@@ -76,6 +85,7 @@ export class SessionRepo {
       deadline: deadlineISO,
       created_at: now,
       completed_at: null,
+      competition_id: competitionId,
     };
   }
 
@@ -153,16 +163,16 @@ export class SessionRepo {
     return this.db
       .prepare(
         `SELECT * FROM sessions
-         WHERE status = 'in_progress' AND deadline < ?`,
+         WHERE status = 'in_progress' AND deadline < ? AND (competition_id IS NULL OR competition_id = ? OR ? = 1)`,
       )
-      .all(nowISO) as SessionRow[];
+      .all(nowISO, OPEN_HOLDEM_COMPETITION, this.competitions.internalEnabled ? 1 : 0) as SessionRow[];
   }
 
   public listPublic(limit: number): SessionRow[] {
     return this.db
       .prepare(
         `SELECT * FROM sessions
-         WHERE visibility = 'public'
+         WHERE visibility = 'public' AND competition_id IS NULL
          ORDER BY created_at DESC
          LIMIT ?`,
       )
