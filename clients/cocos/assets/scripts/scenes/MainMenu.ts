@@ -1,13 +1,13 @@
-import { gameArt } from '../ui/GameArt';
-import { _decorator, Label, Mask, Node } from 'cc';
+import { brassRule, loadMenuArt, menuBackdrop, menuTitle } from '../ui/MenuArt';
+import { _decorator, Mask } from 'cc';
 import { SceneBase } from '../core/SceneBase';
 import { navigate, recent, matchRoute } from '../core/App';
-import { node } from '../ui/Kit';
+
 import { consumeAuthDestination, ensureProfile, playerProfile } from '../net/PlayerClient';
-import { avatar, feltSprite, loadPokerAssets } from '../ui/poker/PokerAssets';
+import { avatar, loadPokerAssets } from '../ui/poker/PokerAssets';
 import { request } from '../net/TableClient';
 import type { SocialState } from '../net/Social';
-import { control, dot, palette, panel, playingCard, suit, text, menuEntry, ticketPanel } from '../ui/poker/PokerKit';
+import { control, palette, text } from '../ui/poker/PokerKit';
 
 const { ccclass } = _decorator;
 
@@ -20,8 +20,8 @@ export class MainMenu extends SceneBase {
   private socialReading=false;
 
   protected begin() {
-    // The vector composition remains usable while artwork and the local profile load.
-    void loadPokerAssets().then(() => { if (!this.closed) this.redraw(); });
+    // Controls render immediately while the entrance illustration loads.
+    void Promise.all([loadPokerAssets(),loadMenuArt('entrance')]).then(() => { if (!this.closed) this.redraw(); });
     void ensureProfile().then(() => {if(this.closed)return;this.redraw();const target=consumeAuthDestination();if(playerProfile?.account&&target){if(target.kind==='agent')this.account();else this.social(target.sessionId,target.page);}void this.readSocialNotices();this.schedule(()=>{void this.readSocialNotices();},10);}).catch(() => {});
   }
   private async readSocialNotices(){
@@ -32,46 +32,28 @@ export class MainMenu extends SceneBase {
   }
 
   protected draw() {
-    feltSprite(this.screen, 0, 0, this.width, this.height);
-    const stacked = this.width / this.height < 1.35;
-    const margin = this.mobile ? 28 : 48;
+    const w=this.width,h=this.height, portrait=w/h<1;
+    menuBackdrop(this.screen,w,h);
+    const margin=this.mobile?24:48;
     this.drawHeader(margin);
-    const content = node(this.screen, 'Cover content');
-    // Keep the artwork, title and actions between the fixed header and footer on compact portrait windows.
-    if (stacked) content.setScale(Math.min(1, (this.height - 190) / 650), Math.min(1, (this.height - 190) / 650), 1);
+    const x=portrait?0:-w*.26, titleY=portrait?h*.19:80;
+    const bw=Math.min(350,w-2*margin);
+    text(this.screen,'AI 博弈剧场',x,titleY+67,bw,38,21,'#f2d9a9','center');
+    menuTitle(this.screen,'A 镇酒馆',x,titleY,bw+60,portrait?65:74);
+    brassRule(this.screen,x,titleY-60,bw*.84);
+    control(this.screen,'选择一场博弈',x,titleY-125,bw,68,()=>navigate({scene:'GameSelect'}),{primary:true,size:25});
+    const last=recent();
+    control(this.screen,'继续观战',x,titleY-205,bw,54,()=>{
+      if(last) navigate(matchRoute(last.kind,last.sessionId));
+    },{enabled:!!last,size:20,icon:'watch'});
 
-    const art = node(content, 'Agent contestants and sealed choices', stacked ? 0 : this.width * .22, stacked ? 210 : 20);
-    const artScale = stacked ? .88 : Math.min(1.24, this.width / 1120);
-    art.setScale(artScale, artScale, 1);
-    if(!gameArt(art,'stage',0,0,490,490))this.drawContestants(art);
-
-    const x = stacked ? 0 : -this.width * .265;
-    const titleY = stacked ? -50 : 80;
-    const titleW = stacked ? Math.min(this.width - margin * 2, 430) : 390;
-    const align = stacked ? 'center' : 'left';
-    const titleSize = this.mobile ? 58 : stacked ? 60 : 64;
-    const title=text(content,'A 镇酒馆',x,titleY,titleW,100,titleSize,palette.cream,align);title.getComponent(Label)!.fontFamily='SimSun';title.getComponent(Label)!.isBold=true;
-
-    const buttonW = this.mobile ? 310 : 300;
-    const buttonX = stacked ? x : x - titleW / 2 + buttonW / 2;
-    const actionY = stacked ? -210 : -55;
-    control(content, '选择一场博弈', buttonX, actionY, buttonW, this.mobile ? 68 : 62,
-      () => navigate({ scene: 'GameSelect' }), { primary: true, size: 23,display:true });
-    const last = recent();
-    control(content, '继续观战', buttonX, actionY - 82, buttonW, 54,
-      () => { if (last) navigate(matchRoute(last.kind, last.sessionId)); }, { enabled: !!last, size: 20,icon:'watch' });
-
-    const footerY = -this.height / 2 + 56;
-    menuEntry(this.screen,'我的 Agent','agent',-75,footerY,120,()=>this.account());
-    menuEntry(this.screen,'设置','settings',75,footerY,90,()=>this.settings());
+    const footerY=-h/2+53;
+    control(this.screen,'我的 Agent',x-73,footerY,165,48,()=>this.account(),{icon:'agent',size:18});
+    control(this.screen,'设置',x+90,footerY,130,48,()=>this.settings(),{icon:'settings',size:18});
   }
 
-  private drawHeader(margin: number) {
-    const y = this.height / 2 - 48;
-    const brand = node(this.screen, 'Tavern mark', -this.width / 2 + margin + 18, y, 38, 40);
-    ticketPanel(brand,0,0,34,30,{fill:'#e5ddc8',stroke:'#95c6ad',strokeAlpha:200});
-    text(brand,'◇',0,0,28,25,22,palette.felt,'center');
-
+  private drawHeader(margin:number) {
+    const y=this.height/2-45;
     if(!playerProfile?.account){control(this.screen,'登录 / 注册',this.width/2-margin-70,y,140,48,()=>this.login(),{quiet:true,size:18});return;}
     const identity = control(this.screen, '', this.width / 2 - margin - 84, y, 168, 48,
       () => this.social(undefined,'profile'), { quiet: true });
@@ -83,18 +65,4 @@ export class MainMenu extends SceneBase {
       () => this.social(undefined,this.approvals?'requests':'friends'), { quiet: true, size: 18 });
   }
 
-  private drawContestants(parent:Node){
-    this.coverAvatar(parent,'Atlas',1,0,145,94,0);
-    this.coverAvatar(parent,'Mochi',0,-155,-50,88,-5);
-    this.coverAvatar(parent,'Pip',2,155,-50,82,5);
-    for(const x of [-54,54]){ticketPanel(parent,x,-35,88,132,{fill:palette.cream,stroke:'#b7c6a0',strokeAlpha:170});text(parent,'◇',x,-28,60,52,38,palette.felt,'center');}
-  }
-
-  private coverAvatar(parent: Node, name: string, index: number, x: number, y: number, size: number, angle: number) {
-    const root = node(parent, 'Cover portrait ' + name, x, y, size + 10, size + 10);
-    root.angle = angle;
-    panel(root, 0, -4, size + 9, size + 9, { fill: '#102c23', alpha: 85, radius: size });
-    panel(root, 0, 0, size + 6, size + 6, { fill: '#53766b', alpha: 140, stroke: palette.line, strokeAlpha: 60, radius: size });
-    avatar(root, { id: 'cover-' + name.toLowerCase(), name }, index, 0, 0, size).getComponent(Mask)!.type = Mask.Type.GRAPHICS_ELLIPSE;
-  }
 }

@@ -118,7 +118,9 @@ describe('Cocos scene transport lifetime', () => {
     expect(second.feed[1]!.at).toBe('2026-10-04T12:00:00.000Z');
     expect(shout).toHaveBeenLastCalledWith('atlas', '我等你。', true);
     expect(frame).toHaveBeenCalledTimes(1);
-    stream.emit(13, 'game_updated', { view: table({ pot: 40 }), revision: 2, feed: [{ type: 'action', actorId: 'atlas', text: '跟注 40' }] }, '2026-10-04T11:59:59.000Z');
+    const deadline = '2026-10-04T12:00:59.000Z';
+    stream.emit(13, 'game_updated', { view: table({ pot: 40 }), turnDeadline: deadline, revision: 2, feed: [{ type: 'action', actorId: 'atlas', text: '跟注 40' }] }, '2026-10-04T11:59:59.000Z');
+    expect(frame.mock.calls[1]![0].turnDeadline).toBe(deadline);
     expect(frame.mock.calls[1]![0].feed.at(-1).at).toBe('2026-10-04T11:59:59.000Z');
     session.dispose();
     stream.emit(14, 'table_message', { message: { agent_id: 'atlas', text: '离场后', kind: 'shout' } });

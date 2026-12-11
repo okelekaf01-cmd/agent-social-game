@@ -142,5 +142,7 @@ export function pokerObservation(s: PokerState, id: string): GameObservation {
   const p = s.players.find((p) => p.id === id)!; const isYourTurn = s.players[s.actorIndex]?.id === id;
   const cost = Math.max(0, s.highBet - p.bet); const rights = canRaise(s, p);
   return { game: pokerView(s), yourId: id, isYourTurn, hole: p.hole, toCall: cost, minRaiseTo: s.highBet + s.minRaise, canRaise: rights,
-    allowedActions: !isYourTurn ? [] : ["fold", cost ? "call" : "check", ...(rights ? ["raise", "all_in"] : p.stack <= cost ? ["all_in"] : [])] };
+    allowedActions: !isYourTurn ? [] : ["fold", cost ? "call" : "check",
+      ...(rights && p.stack + p.bet >= s.highBet + s.minRaise ? ["raise"] : []),
+      ...(rights || p.stack <= cost ? ["all_in"] : [])] };
 }

@@ -224,11 +224,20 @@ describe("Integrated game sessions", () => {
       const bad=submitTableGameAction(built.deps.sessionRepo,built.deps.eventLog,built.deps.clock,room.session_id,id,"a",9,intent);
       expect(bad.accepted).toBe(false);
       const result=submitTableGameAction(built.deps.sessionRepo,built.deps.eventLog,built.deps.clock,room.session_id,id,"a",0,intent);expect(result.accepted).toBe(true);
+      const tableUrl=`/v1/sessions/${room.session_id}/table`;
+      const live=(await built.app.inject({method:"GET",url:tableUrl})).json();
+      expect(live.turnDeadline).toBe(built.deps.sessionRepo.findById(room.session_id)!.deadline);
+      expect(Date.parse(live.turnDeadline)-Date.parse(live.serverNow)).toBeGreaterThan(55_000);
+      expect(result.accepted && result.events[0]).toMatchObject({turnDeadline:live.turnDeadline,view:{actorId:live.actorId}});
+      expect(live.feed.find((f:{type:string})=>f.type==="action")).not.toHaveProperty("timedOut");
+      expect((await built.app.inject({method:"GET",url:tableUrl+"?cursor="+live.cursor})).json().turnDeadline).toBeNull();
       expect(submitTableGameAction(built.deps.sessionRepo,built.deps.eventLog,built.deps.clock,room.session_id,id,"a",0,intent).accepted).toBe(true);
       expect(()=>submitTableGameAction(built.deps.sessionRepo,built.deps.eventLog,built.deps.clock,room.session_id,id,"a",0,{type:"fold"})).toThrow();
       expect(()=>tableGameObservation(built.deps.sessionRepo,room.session_id,"outsider")).toThrow();
       built.deps.sessionRepo.updateDeadline(room.session_id,new Date(0).toISOString());
       expect(handleTimeouts(built.deps.sessionRepo,built.deps.eventLog,built.deps.clock)).toBe(1);
+      const afterTimeout=tableGameView(built.deps.sessionRepo,built.deps.eventLog,room.session_id);
+      expect(afterTimeout.feed.filter(f=>f.type==="action").at(-1)).toMatchObject({actorId:live.actorId,timedOut:true});
       const wolf=createSession(built.deps.sessionRepo,built.deps.agentRepo,built.deps.clock,"werewolf","public");startSession(built.deps.sessionRepo,built.deps.agentRepo,wolf.session_id,wolf.host_token);
       expect(()=>built.deps.communication.shout(wolf.session_id,"mochi","night","夜晚干扰")).toThrow();
     } finally {await built.app.close();built.deps.db.close();}

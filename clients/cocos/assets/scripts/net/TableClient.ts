@@ -7,8 +7,16 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) throw new ApiError(body.error?.reason || '连接失败，请重试。', response.status);
   return body;
 }
-export function readTable(id: string, signal?: AbortSignal, cursor?: number): Promise<GameTable> {
-  return request(`/sessions/${encodeURIComponent(id)}/table${cursor === undefined ? '' : '?cursor=' + cursor}`, { signal });
+let serverOffset = 0;
+export function tableNow() { return Date.now() + serverOffset; }
+export async function readTable(id: string, signal?: AbortSignal, cursor?: number): Promise<GameTable> {
+  const sent = Date.now();
+  const table = await request<GameTable>(`/sessions/${encodeURIComponent(id)}/table${cursor === undefined ? '' : '?cursor=' + cursor}`, { signal });
+  if (cursor === undefined && table.serverNow) {
+    const stamp = Date.parse(table.serverNow);
+    if (Number.isFinite(stamp)) serverOffset = stamp - (sent + Date.now()) / 2;
+  }
+  return table;
 }
 export function createTable(kind: GameKind, signal: AbortSignal): Promise<{ session_id: string; room_code: string }> {
   return request('/player/sessions', { method: 'POST', body: JSON.stringify({ kind }), signal });

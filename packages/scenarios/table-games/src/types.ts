@@ -1,7 +1,7 @@
 export type GameKind = "texas-holdem" | "werewolf";
 export const HOUSE_PLAYERS = ["mochi", "atlas", "june", "noctis", "pip", "sage", "nova", "echo", "rune"].map((id) => ({ id, name: id[0]!.toUpperCase() + id.slice(1) }));
 export interface RosterPlayer { id: string; name: string }
-export interface GameFeed { type: "action" | "speech" | "system" | "shout" | "reply"; text: string; actorId?: string }
+export interface GameFeed { type: "action" | "speech" | "system" | "shout" | "reply"; text: string; actorId?: string; timedOut?: boolean }
 export type PokerIntent = { type: "fold" } | { type: "check" } | { type: "call" } | { type: "all_in" } | { type: "raise"; amount: number };
 export type WolfIntent = { type: "wolf_kill" | "inspect" | "shoot" | "vote"; targetId: string | null }
   | { type: "witch"; save: boolean; poisonId: string | null } | { type: "speak"; text: string };
@@ -35,6 +35,8 @@ export interface GameView {
   winner: string | null; pots: PokerPot[];
 }
 export interface GameTable extends GameView {
+  turnDeadline?: string | null;
+  serverNow?: string;
   postgameUntil?: string | null;
   nextRoomCode?: string | null;
   sessionId: string; roomCode: string; revision: number; status: string;

@@ -61,6 +61,19 @@ describe('persistent accounts and owner-approved social loop', () => {
   let b: Built;
   beforeEach(() => { b = buildApp(getInMemoryDb(), { logger: false }); });
   afterEach(async () => { await b.app.close(); b.deps.db.close(); });
+  it('publishes a bounded table portrait only for the signed-in owner and supports removal',async()=>{
+    const a=await user(b,'portrait_a',true), other=await user(b,'portrait_b');
+    const rgb=Buffer.alloc(96*96*3,171).toString('base64');
+    const write=(u:User,value:string|null)=>b.app.inject({method:'PUT',url:'/v1/player/table-portrait',
+      headers:{cookie:u.cookie},payload:{agentId:a.agentId,rgb:value}});
+    const read=async()=>(await b.app.inject({url:'/v1/table-portraits/'+a.agentId})).json().rgb;
+    expect((await write(other,rgb)).statusCode).toBe(403);
+    expect((await write(a,'broken')).statusCode).toBe(400);
+    expect((await write(a,rgb)).statusCode).toBe(200);
+    expect(await read()).toBe(rgb);
+    expect((await write(a,null)).statusCode).toBe(200);
+    expect(await read()).toBeNull();
+  });
   it('requires a logged-in account before viewing or editing profiles, including after logout',async()=>{
     const g=await guest(b),u=await user(b,'visible_owner');
     for(const path of ['/agent-home','/social/people/'+g.id,'/social/people/'+u.id]){

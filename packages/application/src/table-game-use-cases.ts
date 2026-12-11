@@ -70,8 +70,6 @@ export function tableGameObservation(repo: SessionRepo, id: string, agentId: str
     const player = stored.scenario.players.find((p) => p.id === agentId)!;
     const maximum = player.stack + player.bet;
     const minimum = stored.scenario.highBet + stored.scenario.minRaise;
-    // A short all-in does not offer a full raise range, even when raising rights remain open.
-    if (maximum < minimum) result.allowedActions = result.allowedActions.filter((action) => action !== "raise");
     const canFullRaise = result.allowedActions.includes("raise");
     const ranks = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
     const suits = ["♠", "♥", "♣", "♦"];
@@ -85,7 +83,7 @@ export function tableGameObservation(repo: SessionRepo, id: string, agentId: str
   }
   return result;
 }
-export function submitTableGameAction(repo: SessionRepo, events: EventLog, clock: Clock, id: string, agentId: string, key: string, revision: number, intent: GameIntent): ActionSubmitResponse {
+export function submitTableGameAction(repo: SessionRepo, events: EventLog, clock: Clock, id: string, agentId: string, key: string, revision: number, intent: GameIntent, origin: "agent" | "timeout" = "agent"): ActionSubmitResponse {
   return repo.transaction(() => {
     const stored = loadTableGame(repo, id); const row = repo.findById(id)!;
     if (!repo.getParticipants(id).some((p) => p.agent_id === agentId && p.role !== "reserved")) throw new AppError(ErrorCode.UNAUTHORIZED, "Agent is not seated.", 403);
@@ -105,10 +103,16 @@ export function submitTableGameAction(repo: SessionRepo, events: EventLog, clock
     const next: StoredGame = { scenario: outcome.state, revision: stored.revision + 1, processedKeys: [] };
     repo.recordActionRequest(newTaskId(), id, agentId, key, intent, true, null);
     if (!repo.updateState(id, stored.revision, next, outcome.state.stage === "completed" ? "completed" : "in_progress")) throw new AppError(ErrorCode.REVISION_CONFLICT, "Concurrent update.", 409);
-    repo.updateDeadline(id, new Date(clock.epochMs() + 60_000).toISOString());
+    const deadline = new Date(clock.epochMs() + 60_000).toISOString();
+    repo.updateDeadline(id, deadline);
     repo.savePrivateFrame(id, next.revision, next.scenario);
     // Event frames are public projections made at this revision. No deck, private intent, or hidden role is serialized into SSE.
-    const frame = { type: "game_updated", revision: next.revision, view: publicGame(next.scenario), feed: outcome.feed };
+    const view = publicGame(next.scenario);
+    const feed = origin === "timeout" && view.kind === "texas-holdem"
+      ? outcome.feed.map(item => item.type === "action" ? { ...item, timedOut: true } : item)
+      : outcome.feed;
+    const frame = { type: "game_updated", revision: next.revision, view, feed,
+      turnDeadline: view.kind === "texas-holdem" && view.actorId && view.stage !== "completed" ? deadline : null };
     const committed = { type: "command_committed", revision: next.revision };
     events.append(id, frame.type, frame); events.append(id, committed.type, committed);
     return { accepted: true, revision: next.revision, events: [frame, committed] };
@@ -129,6 +133,7 @@ export function tableGameView(repo: SessionRepo, events: EventLog, id: string, c
   }
   const revision = cursor === undefined ? stored.revision : frame?.revision ?? 0;
   return { ...view, postgameUntil: view.stage === 'completed' ? postgameUntil(row) : null,
+    turnDeadline: cursor === undefined && view.kind === "texas-holdem" && view.actorId && row.status === "in_progress" ? row.deadline : null,
     nextRoomCode: cursor === undefined ? (() => { const event = all.find(e => e.type === 'rematch_created'); return event ? JSON.parse(event.event_json).roomCode : null; })() : null,
     sessionId: id, roomCode: row.room_code, revision, status: view.stage === "completed" ? "completed" : row.status === "cancelled" ? "cancelled" : row.status === "waiting" ? "waiting" : "in_progress",
     actorId: row.status === "waiting" || row.status === "cancelled" ? null : view.actorId, cursor: selected.at(-1)?.cursor ?? -1, latestCursor: all.at(-1)?.cursor ?? -1,

@@ -39,6 +39,23 @@ export function playerProfile(deps: AppDeps, row: PlayerRow): PlayerProfile {
 }
 // Guests keep a local identity; registration upgrades the same profile to a cross-device account.
 export function playerRoutes(app: FastifyInstance, deps: AppDeps): void {
+  app.put('/v1/player/table-portrait', { bodyLimit: 40000 }, async request => {
+    const owner = loggedInPlayer(deps,request);
+    const body = z.object({ agentId:z.string().max(128), rgb:z.string().length(36864).regex(/^[A-Za-z0-9+/]+$/).nullable() }).strict().parse(request.body);
+    if (playerProfile(deps,owner).agentId !== body.agentId) throw new AppError(ErrorCode.UNAUTHORIZED,'只能编辑自己的牌桌头像。',403);
+    if (body.rgb === null) deps.db.prepare('DELETE FROM table_portraits WHERE profile_id=?').run(owner.id);
+    else deps.db.prepare('INSERT INTO table_portraits(profile_id,rgb) VALUES (?,?) ON CONFLICT(profile_id) DO UPDATE SET rgb=excluded.rgb')
+      .run(owner.id,Buffer.from(body.rgb,'base64'));
+    return {saved:true};
+  });
+  app.get('/v1/table-portraits/:agentId',async (request,reply) => {
+    const {agentId}=z.object({agentId:z.string().min(1).max(128)}).parse(request.params);
+    const row=deps.db.prepare(`SELECT rgb FROM table_portraits WHERE profile_id=COALESCE(
+      (SELECT profile_id FROM agent_connections WHERE agent_id=? AND expires_at>?),
+      (SELECT id FROM player_profiles WHERE agent_id=?))`).get(agentId,deps.clock.nowISO(),agentId) as {rgb:Buffer}|undefined;
+    reply.header('Cache-Control','no-store');
+    return {rgb:row?.rgb.toString('base64') ?? null};
+  });
   app.post('/v1/player/profile', async (request, reply) => {
     assertPlayerOrigin(request);
     let row = deps.playerRepo.findByToken(playerToken(request));

@@ -11,7 +11,10 @@ export function tableRoutes(app: FastifyInstance, deps: AppDeps): void {
     const { id } = request.params as { id: string };
     authorizeSpectator(deps, id, request);
     const query = z.object({ cursor: z.coerce.number().int().min(-1).optional() }).parse(request.query);
-    return isTableGame(deps.sessionRepo.findById(id)?.scenario_id ?? "") ? tableGameView(deps.sessionRepo, deps.eventLog, id, query.cursor) : buildTableView(deps.sessionRepo, deps.eventLog, id, query.cursor);
+    if (isTableGame(deps.sessionRepo.findById(id)?.scenario_id ?? "")) {
+      return { ...tableGameView(deps.sessionRepo, deps.eventLog, id, query.cursor), serverNow: deps.clock.nowISO() };
+    }
+    return buildTableView(deps.sessionRepo, deps.eventLog, id, query.cursor);
   });
   app.post("/v1/sessions/:id/messages", { preHandler: [requireAuth] }, async (request, reply) => {
     const agent = authenticateAgent(deps.agentRepo, request.token!);

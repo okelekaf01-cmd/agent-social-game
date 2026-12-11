@@ -40,16 +40,21 @@ export interface ControlOptions { primary?: boolean; enabled?: boolean; quiet?: 
 export function control(parent: Node, value: string, x: number, y: number, w: number, h: number,
   action: () => void, options: ControlOptions = {}): Node {
   const enabled=options.enabled!==false,minHit=44*view.getVisibleSize().width/Math.max(1,window.innerWidth),n=node(parent,value||'Control',x,y,Math.max(w,minHit),Math.max(h,minHit)),face=node(n,'Control face',0,0,w,h);
-  if(!options.quiet){
-    ticketPanel(face,0,-3,w,h,{fill:'#081e18',alpha:140,strokeAlpha:0});
-    ticketPanel(face,0,0,w,h,{fill:options.primary?'#a5ddbd':'#244b3c',alpha:255,stroke:options.primary?'#e3ead0':'#b7c6a0',strokeAlpha:150});
-    if(options.primary&&w/h>=3)gameArt(face,'ticket',0,0,w,h);
+  const primary=!!options.primary && enabled;
+  ticketPanel(face,0,-2,w,h,{fill:'#130f16',alpha:170,strokeAlpha:0});
+  const plaque=primary && gameArt(face,'plaque',0,0,w,h);
+  if(!plaque)ticketPanel(face,0,0,w,h,{fill:primary?'#ddb575':options.quiet?'#241f27':'#382a29',alpha:245,
+    stroke:primary?'#fff0b6':enabled?'#b28a54':'#72635a',strokeAlpha:options.quiet?125:225});
+  if(w>=220 && !plaque){
+    const g=node(face,'Inlaid pins').addComponent(Graphics);g.fillColor=color(primary?'#8f6032':'#aa8252');
+    for(const side of [-1,1]){ const px=side*(w/2-14);g.moveTo(px,3);g.lineTo(px+3,0);g.lineTo(px,-3);g.lineTo(px-3,0);g.close();g.fill(); }
   }
   const iconSize=Math.min(32,h-12),withIcon=!!options.icon;
   if(options.icon)gameArt(face,options.icon,-w/2+iconSize/2+12,0,iconSize);
-  const caption=text(face,value,withIcon?12:0,1,w-(withIcon?52:18),h-6,options.size??20,options.primary?'#173b2b':palette.cream,'center');
-  if(options.display){const l=caption.getComponent(Label)!;l.fontFamily='SimSun';l.isBold=true;}
-  const opacity=n.addComponent(UIOpacity);opacity.opacity=enabled?255:100;
+  const caption=text(face,value,withIcon?12:0,1,w-(withIcon?52:18),h-6,options.size??20,plaque?'#ffe0a1':primary?'#39251d':enabled?'#ffebc4':'#c5b7a7','center');
+  const captionLabel=caption.getComponent(Label)!;
+  captionLabel.fontFamily='SimSun, "Songti SC", Georgia, serif';captionLabel.isBold=primary||!!options.display;
+  const opacity=n.addComponent(UIOpacity);opacity.opacity=enabled?255:185;
   const reset=()=>{face.setPosition(0,0,0);face.setScale(1,1,1);opacity.opacity=255;};
   if(enabled){
     n.on(Node.EventType.MOUSE_ENTER,()=>{opacity.opacity=235;face.setPosition(0,1,0);});

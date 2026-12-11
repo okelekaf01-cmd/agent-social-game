@@ -1,4 +1,5 @@
-import { TavernBoard, loadTavern, tavernReady } from '../ui/poker/TavernBoard';
+import { savePortrait } from '../ui/poker/TablePortrait';
+import { TavernBoard, drawTavernHeader, tavernTab, loadTavern, tavernReady } from '../ui/poker/TavernBoard';
 import { Node, Label, tween, Vec3 } from 'cc';
 import { SceneBase } from './SceneBase';
 import { catalog, stages, roles } from './Catalog';
@@ -88,11 +89,14 @@ export abstract class MatchScene extends SceneBase {
     else feltSprite(this.screen, 0, 0, w, h);
     const useTavern = this.kind === 'texas-holdem' && tavernReady();
     const top = useTavern ? 48 : this.mobile ? 112 : 76, bottom = useTavern ? (this.replayStep === null ? 0 : 72) : (this.kind === 'werewolf' && this.hasOwnSeat ? 100 : 16) + (this.replayStep === null ? 0 : 74);
-    if (useTavern) rect(this.screen, 'Wooden lintel', 0, h / 2 - 24, w, 48, '#3a281c', '#8e6b42');
+    if (useTavern) drawTavernHeader(this.screen,w,h/2);
     const arenaHeight = h - top - bottom, cy = (bottom - top) / 2;
     if (!useTavern) control(this.screen, '‹', -w / 2 + 32, h / 2 - 34, 40, 44, () => this.menu(), { quiet: true, size: 30 });
     const hdr = calmText(this.screen, useTavern ? 'A 镇酒馆 · 德州' : this.mobile ? catalog[this.kind].title : 'A 镇酒馆   /   ' + catalog[this.kind].title, -w / 2 + (useTavern ? 125 : this.mobile ? 150 : 180), h / 2 - (useTavern ? 24 : 34), useTavern ? 202 : this.mobile ? 180 : 285, 44, 22, useTavern ? '#f2c46b' : calm.text);
-    if (useTavern) { const lbl = hdr.getComponent(Label); if (lbl) { lbl.fontFamily = 'SimSun, "Songti SC", Georgia, serif'; lbl.isBold = true; } }
+    if (useTavern) {
+      hdr.getComponent(Label)!.string='德州';
+      hdr.setPosition(-w/2+292,h/2-24);
+    }
     this.statusLabel = calmText(this.screen, '', 0, this.mobile ? h / 2 - 83 : h / 2 - 34, this.mobile ? w - 48 : Math.max(190, Math.min(420,w-680)), 32, 16, calm.muted, this.mobile ? 'center' : 'left').getComponent(Label)!;
     this.footer = node(this.screen, 'Poker header actions', w / 2 - (this.mobile ? 120 : 145), h / 2 - (useTavern ? 24 : 34));
     this.actorLabel = label(this.screen, '', 0, 0); this.actorLabel.node.active = false;
@@ -150,9 +154,13 @@ export abstract class MatchScene extends SceneBase {
     if (!this.footer) return; clear(this.footer);
     {
       const size = this.mobile ? 66 : 84, gap = size + 4;
-      control(this.footer, '记录', -gap, 0, size, 40, () => { this.journalMode = 'all'; this.journalPage = 0; this.journal(); }, { quiet: true, size: 18 });
-      control(this.footer, this.replayStep === null ? '回放' : '实时', 0, 0, size, 40, () => this.replayStep === null ? void this.seek(0) : this.resume(), { quiet: true, size: 18 });
-      if (this.kind === 'texas-holdem') control(this.footer, '菜单', gap, 0, size, 40, () => this.menu(), { quiet: true, size: 18 });
+      const tab=(title:string,x:number,action:()=>void)=>{
+        if(this.board instanceof TavernBoard) tavernTab(this.footer,title,x,size,action);
+        else control(this.footer,title,x,0,size,40,action,{quiet:true,size:18});
+      };
+      tab('记录',-gap,() => { this.journalMode = 'all'; this.journalPage = 0; this.journal(); });
+      tab(this.replayStep === null ? '回放' : '实时',0,() => this.replayStep === null ? void this.seek(0) : this.resume());
+      if (this.kind === 'texas-holdem') tab('菜单',gap,() => this.menu());
       else control(this.footer, this.shown?.stage === 'completed' ? '结算' : '房规', gap, 0, size, 40, () => this.shown?.stage === 'completed' ? this.result() : this.rules(this.kind), { quiet: true, size: 18 });
       return;
     }
@@ -239,7 +247,11 @@ export abstract class MatchScene extends SceneBase {
   }
   protected closeDialog() { this.cluesOpen = false; super.closeDialog(); }
   private showShout(actor: string, value: string, reply: boolean) {
-    if (this.kind === 'texas-holdem' || this.shown?.stage === 'completed' || !this.shouts?.isValid) return;
+    if (this.shown?.stage === 'completed' || !this.shouts?.isValid) return;
+    if (this.kind === 'texas-holdem') {
+      if (this.board instanceof TavernBoard) this.board.showSpeech(actor,value);
+      return;
+    }
     clear(this.shouts);
     const name = this.live?.players.find(p=>p.id===actor)?.name || 'Agent';
     const toast = panel(this.shouts, 0, this.height/2-(this.mobile?120:80), Math.min(this.width-40,600), 44, {fill:'#37514b',alpha:245,radius:12});
@@ -262,7 +274,28 @@ export abstract class MatchScene extends SceneBase {
         calmText(p, player.handName || player.action, 0, 18, w - 64, 32, 20, calm.muted, 'center');
         if (player.hole?.length) player.hole.forEach((value, i) => playingCard(p, value, (i - .5) * 86, -68, 72, 100));
         else calmText(p, '底牌未公开', 0, -62, w - 64, 60, 21, calm.muted, 'center');
-      }, 370); return;
+        if (player.id === this.mineId) {
+          const status = calmText(p,'牌桌头像对同桌及观众可见',0,-124,w-44,32,16,calm.muted,'center').getComponent(Label)!;
+          let saving=false;
+          const save = async (file:File|null) => {
+            if (saving) return;
+            saving=true;
+            try {
+              await savePortrait(player.id,file);
+              if (p.isValid) { this.closeDialog(); this.redraw(); }
+            } catch (error) {
+              if (status.isValid) status.string=(error as Error).message;
+            } finally { saving=false; }
+          };
+          control(p,'选择头像图片',-95,-162,170,38,()=>{
+            const picker=document.createElement('input');
+            picker.type='file';picker.accept='image/png,image/jpeg,image/webp';
+            picker.onchange=()=>{const file=picker.files?.[0];if (file) void save(file);};
+            picker.click();
+          },{size:18});
+          control(p,'恢复默认',96,-162,142,38,()=>void save(null),{quiet:true,size:18});
+        }
+      }, player.id===this.mineId?465:370); return;
     }
     this.dialog(player.name, (p, w) => {
       const text = this.kind === 'texas-holdem' ? `筹码 ${player.stack || 0}\n本轮下注 ${player.bet || 0}\n${player.handName || player.action}\n${player.hole?.length ? '底牌已公开' : '底牌保密'}` : `${player.alive ? '仍在场' : '已出局'}\n${player.role ? roles[player.role] : '身份保密'}\n${player.action}`;

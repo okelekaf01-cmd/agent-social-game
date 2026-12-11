@@ -8,7 +8,7 @@ import type { GameKind } from '../net/PublicTable';
 import { connectionInstructions, decideAgent, disconnectAgent, ensureProfile, inviteAgent, playerProfile, readConnection, refreshProfile } from '../net/PlayerClient';
 import type { AgentConnectionView } from '../net/SeatView';
 import { portrait } from '../ui/PixelArt';
-import { panel as calmPanel, text as calmText, control } from '../ui/poker/PokerKit';
+import { panel as calmPanel, text as calmText, control, ticketPanel } from '../ui/poker/PokerKit';
 import { avatar } from '../ui/poker/PokerAssets';
 import { openAuthPanel } from '../ui/AuthPanel';
 import type { AuthDestination } from '../net/AuthReturn';
@@ -84,7 +84,7 @@ export abstract class SceneBase extends Component {
     mask.on(Node.EventType.TOUCH_END, () => {});
     const w = Math.min(this.width - 38, 740), h = Math.min(this.height - 50, height);
     const calm = this.calmDialogs;
-    const panel = calm ? calmPanel(mask, 0, 0, w, h, { fill: '#253b33', alpha: 250, stroke: '#486055', radius: 18 }) : rect(mask, title, 0, 0, w, h, '#253330', palette.edge);
+    const panel = calm ? ticketPanel(mask, 0, 0, w, h, { fill: '#2b2328', alpha: 254, stroke: '#c79d5f', strokeAlpha: 220 }) : rect(mask, title, 0, 0, w, h, '#253330', palette.edge);
     if (calm) {
       calmText(panel, title, -24, h / 2 - 45, w - 128, 44, 25, '#e7ede9', 'center');
       control(panel, '关闭', w / 2 - 53, h / 2 - 43, 72, 42, () => this.closeDialog(), { quiet: true, size: 18 });

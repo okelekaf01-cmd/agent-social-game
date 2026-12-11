@@ -36,7 +36,7 @@ export function handleTimeouts(
         const stored = loadTableGame(sessionRepo, row.id);
         const actor = stored.scenario.kind === "texas-holdem" ? stored.scenario.players[stored.scenario.actorIndex]?.id : stored.scenario.queue[0];
         if (actor && submitTableGameAction(sessionRepo, eventLog, clock, row.id, actor, `timeout:${row.id}:${stored.revision}`, stored.revision,
-          chooseGameIntent(observeGame(stored.scenario, actor), stored.revision, true)).accepted) advanced++;
+          chooseGameIntent(observeGame(stored.scenario, actor), stored.revision, true), "timeout").accepted) advanced++;
         continue;
       }
       const kernelState = JSON.parse(row.state_json) as KernelState<NightTrainState>;

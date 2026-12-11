@@ -2,7 +2,6 @@ import { installGameTheme, decorateGameControl } from './GameTheme';
 import { request } from '../net/TableClient';
 import { ensureProfile, finishAccountChange } from '../net/PlayerClient';
 import type { AuthDestination } from '../net/AuthReturn';
-import { loadPokerAssets, pokerDomArtwork } from './poker/PokerAssets';
 
 // Authentication is a separate screen. No profile/sidebar/private requests mount here.
 export function openAuthPanel(destination: AuthDestination, onClose: () => void): () => void {
@@ -42,6 +41,5 @@ export function openAuthPanel(destination: AuthDestination, onClose: () => void)
     };name.focus();
   }
   installGameTheme(root);document.body.append(root);document.addEventListener('keydown',keyboard,true);render();
-  void loadPokerAssets().then(()=>{if(!closed){const felt=pokerDomArtwork().felt;if(felt)root.style.backgroundImage='url('+JSON.stringify(felt)+')';}});
   return close;
 }

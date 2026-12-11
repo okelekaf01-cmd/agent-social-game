@@ -5,8 +5,9 @@ import { createTable, readRoom, request, roomAction } from '../net/TableClient';
 import type { GameKind } from '../net/PublicTable';
 import type { PlayerRoom } from '../net/SeatView';
 import { ensureProfile, playerProfile, refreshProfile } from '../net/PlayerClient';
-import { loadPokerAssets, feltSprite, avatar } from '../ui/poker/PokerAssets';
-import { text, panel, control, palette } from '../ui/poker/PokerKit';
+import { loadPokerAssets, avatar } from '../ui/poker/PokerAssets';
+import { text, ticketPanel, control, palette } from '../ui/poker/PokerKit';
+import { brassRule, loadMenuArt, menuBackdrop, menuTitle, painting } from '../ui/MenuArt';
 
 const stateNames: Record<PlayerRoom['seats'][number]['state'], string> = {
   open: '空位', script: '演示脚本', ready: '已就绪', waiting_for_agent: '待响应', disconnected: '已断开',
@@ -20,7 +21,9 @@ export abstract class LobbyScene extends SceneBase {
   protected get calmDialogs() { return true; }
   protected begin() { void this.initialize(); }
   private async initialize() {
-    await loadPokerAssets();
+    void Promise.all([loadPokerAssets(),loadMenuArt('entrance'),loadMenuArt('playbills')]).then(()=>{
+      if (!this.closed && !this.overlay && !this.inputDialog) this.redraw();
+    });
     try {
       await ensureProfile(); await refreshProfile(); if (this.closed) return;
       this.code = route().roomCode ?? '';
@@ -28,20 +31,27 @@ export abstract class LobbyScene extends SceneBase {
     } catch (error) { if (!this.closed) { this.error = (error as Error).message; this.redraw(); } }
   }
   protected draw() {
-    feltSprite(this.screen, 0, 0, this.width, this.height);
+    menuBackdrop(this.screen,this.width,this.height,true);
     const margin = this.mobile ? 28 : 48, y = this.height / 2 - 46, width = this.width - margin * 2;
     const leaving = this.room?.status === 'waiting' && (this.room.seated || this.room.isHost);
     control(this.screen, leaving ? this.room?.isHost ? '取消房间' : '退出房间' : '返回', -this.width / 2 + margin + 48, y, 96, 44,
       () => leaving ? this.confirmLeave() : this.escape(), { quiet: true, size: 18 });
-    text(this.screen, catalog[this.kind].title, 0, y, width - 200, 48, 25, palette.text, 'center');
+    if(this.code) menuTitle(this.screen,catalog[this.kind].title,0,y,width-220,25);
     control(this.screen, '我的 Agent', this.width / 2 - margin - 62, y, 124, 44, () => this.account(), { quiet: true, size: 18 });
     if (this.code) this.drawRoom(width); else this.drawEntry(width);
   }
   private drawEntry(width: number) {
-    const w = Math.min(width, 510), root = panel(this.screen, 0, -12, w, 260, { alpha: 110, radius: 18 });
-    control(root, this.busy ? '正在创建…' : '创建房间', 0, 50, w - 80, 62, () => { void this.createRoom(); }, { primary: true, enabled: !this.busy, size: 22 });
-    control(root, '输入房间码', 0, -30, w - 80, 54, () => this.enterCode(), { enabled: !this.busy, size: 20 });
-    if (this.error) text(root, this.error, 0, -96, w - 54, 48, 18, '#f1a797', 'center');
+    const compact=this.width/this.height<1, w=Math.min(width,compact?550:960);
+    const h=Math.min(this.height-200,compact?695:452);
+    const root=ticketPanel(this.screen,0,0,w,h,{fill:'#201d26',alpha:252,stroke:'#cba468',strokeAlpha:230});
+    const artW=compact?w-18:w*.48,artH=compact?h*.43:h-18;
+    painting(root,this.kind==='werewolf'?'wolf':'poker',compact?0:(artW-w)/2+9,compact?(h-artH)/2-9:0,artW,artH,.5,.45);
+    const x=compact?0:w*.235,base=compact?-h*.205:0,bw=compact?w*.8:w*.38;
+    menuTitle(root,catalog[this.kind].title,x,base+101,bw+16,40);
+    brassRule(root,x,base+58,bw*.65);
+    control(root, this.busy ? '正在创建…' : '创建房间', x,base, bw, 62, () => { void this.createRoom(); }, { primary: true, enabled: !this.busy, size: 22 });
+    control(root, '输入房间码', x,base-77,bw,54, () => this.enterCode(), { enabled: !this.busy, size: 20 });
+    if (this.error) text(root,this.error,x,base-136,bw,55,18,'#ffbd9b','center');
     control(this.screen, '查看房规', -85, -this.height / 2 + 48, 150, 44, () => this.rules(this.kind), { quiet: true, size: 18 });
     control(this.screen, '好友与邀请', 85, -this.height / 2 + 48, 150, 44, () => this.social(), { quiet: true, size: 18 });
   }
@@ -55,11 +65,12 @@ export abstract class LobbyScene extends SceneBase {
     text(this.screen, this.code, 0, top, width, 48, 32, palette.text, 'center');
     const columns = this.mobile ? 2 : 3, count = room?.seatCapacity ?? catalog[this.kind].seats, rows = Math.ceil(count / columns);
     const gap = this.mobile ? 14 : 20, cellWidth = Math.min((width - gap * (columns - 1)) / columns, this.mobile ? 235 : 290);
-    const cellHeight = this.mobile ? 90 : 102, rowGap = this.mobile ? 12 : 18, gridWidth = cellWidth * columns + gap * (columns - 1);
+    const rowGap = this.mobile ? 12 : 18, gridWidth = cellWidth * columns + gap * (columns - 1);
+    const cellHeight = Math.min(this.mobile?90:102,(this.height-451-(rows-1)*rowGap)/(rows-.5));
     for (let i = 0; i < count; i++) {
       const seat = room?.seats[i], x = -gridWidth / 2 + cellWidth / 2 + (i % columns) * (cellWidth + gap);
       const y = top - 95 - Math.floor(i / columns) * (cellHeight + rowGap);
-      const tile = panel(this.screen, x, y, cellWidth, cellHeight, { alpha: seat?.state === 'open' ? 55 : 145, stroke: seat?.state === 'ready' ? palette.mint : undefined, radius: 12 });
+      const tile = ticketPanel(this.screen,x,y,cellWidth,cellHeight,{fill:'#2d252a',alpha:seat?.state==='open'?180:245,stroke:seat?.state==='ready'?palette.mint:'#ac8959',strokeAlpha:160});
       if (seat && seat.role !== 'reserved') avatar(tile, { id: seat.agentId, name: seat.name }, i, -cellWidth / 2 + 36, 0, 46);
       else text(tile, '+', -cellWidth / 2 + 36, 0, 46, 50, 30, palette.quiet, 'center');
       const tx = 28, tw = cellWidth - 90;
@@ -132,19 +143,19 @@ export abstract class LobbyScene extends SceneBase {
   }
   private enterCode(invitation?: string) {
     this.inputDialog?.remove(); const shade = this.inputDialog = document.createElement('div');
-    shade.style.cssText = 'position:fixed;inset:0;z-index:1000;background:rgba(5,16,14,.88);display:grid;place-items:center;padding:24px;box-sizing:border-box;';
+    shade.style.cssText = 'position:fixed;inset:0;z-index:1000;background:rgba(12,13,22,.84);display:grid;place-items:center;padding:24px;box-sizing:border-box;';
     const body = document.createElement('form'); body.setAttribute('role', 'dialog'); body.setAttribute('aria-label', invitation ? '房间邀请' : '输入房间码');
-    body.style.cssText = 'width:min(440px,100%);padding:24px;box-sizing:border-box;background:#253b33;border:1px solid #486055;border-radius:18px;color:#edf2eb;font:18px/1.6 "Microsoft YaHei",sans-serif;';
-    const title = document.createElement('h2'); title.textContent = invitation ? '房间邀请' : '输入房间码'; title.style.cssText = 'font-size:24px;font-weight:500;margin:0 0 18px;';
+    body.style.cssText = 'width:min(440px,100%);padding:24px;box-sizing:border-box;background:#2b2328;border:3px double #c59b60;border-radius:5px;color:#ffe9c6;font:18px/1.6 "Microsoft YaHei",sans-serif;';
+    const title = document.createElement('h2'); title.textContent = invitation ? '房间邀请' : '输入房间码'; title.style.cssText = 'font:600 26px SimSun,serif;margin:0 0 18px;';
     const field = invitation ? document.createElement('textarea') : document.createElement('input'); field.value = invitation ?? ''; field.setAttribute('aria-label', title.textContent);
-    field.style.cssText = 'width:100%;box-sizing:border-box;padding:14px;border:1px solid #78958d;border-radius:10px;background:#173b31;color:#edf2eb;font:20px/1.5 "Microsoft YaHei",sans-serif;';
+    field.style.cssText = 'width:100%;box-sizing:border-box;padding:14px;border:1px solid #a18156;border-radius:3px;background:#191b25;color:#fff0db;font:20px/1.5 "Microsoft YaHei",sans-serif;';
     if (field instanceof HTMLInputElement) { field.maxLength = 6; field.placeholder = '6 位房间码'; field.autocomplete = 'off'; }
     else { field.readOnly = true; field.rows = 6; }
-    const hint = document.createElement('p'); hint.style.cssText = 'font-size:16px;color:#afc2be;min-height:24px;margin:8px 0 0;';
+    const hint = document.createElement('p'); hint.style.cssText = 'font-size:16px;color:#dac9b0;min-height:24px;margin:8px 0 0;';
     const actions = document.createElement('div'); actions.style.cssText = 'display:flex;gap:12px;';
     const go = document.createElement('button'), cancel = document.createElement('button'); go.type = 'submit'; cancel.type = 'button'; go.textContent = invitation ? '关闭' : '查看房间'; cancel.textContent = '返回';
-    for (const b of [go, cancel]) b.style.cssText = 'flex:1;min-height:48px;border:0;border-radius:10px;background:#37514b;color:#edf2eb;font:18px "Microsoft YaHei",sans-serif;cursor:pointer;';
-    go.style.background = '#8de2c0'; go.style.color = '#173b31';
+    for (const b of [go, cancel]) b.style.cssText = 'flex:1;min-height:48px;border:1px solid #ac8959;border-radius:4px;background:#382a29;color:#ffebc4;font:18px "Microsoft YaHei",sans-serif;cursor:pointer;';
+    go.style.background = '#ddb575'; go.style.color = '#39251d';
     const close = () => { shade.remove(); if (this.inputDialog === shade) this.inputDialog = null; };
     cancel.onclick = close; shade.onkeydown = event => { event.stopPropagation(); if (event.key === 'Escape') close(); };
     body.onsubmit = event => {

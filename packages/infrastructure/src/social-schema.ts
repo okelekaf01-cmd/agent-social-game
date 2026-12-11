@@ -2,6 +2,10 @@ import type Database from 'better-sqlite3';
 
 export function applySocialSchema(db: Database.Database): void {
   db.exec(`
+    CREATE TABLE IF NOT EXISTS table_portraits (
+      profile_id TEXT PRIMARY KEY REFERENCES player_profiles(id),
+      rgb BLOB NOT NULL CHECK(length(rgb)=27648)
+    );
     CREATE TABLE IF NOT EXISTS social_settings (
       profile_id TEXT PRIMARY KEY REFERENCES player_profiles(id), avatar INTEGER NOT NULL DEFAULT 4,
       signature TEXT NOT NULL DEFAULT '', history_visibility TEXT NOT NULL DEFAULT 'friends',

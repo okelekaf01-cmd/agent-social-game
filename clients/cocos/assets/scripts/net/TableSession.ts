@@ -32,7 +32,8 @@ export class TableSession {
         this.table.cursor = row.cursor; this.table.latestCursor = row.cursor;
         if (row.type === 'game_updated') {
           const view = data.view as GameView;
-          this.table = { ...this.table, ...view, revision: data.revision, status: view.stage === 'completed' ? 'completed' : this.table.status };
+          this.table = { ...this.table, ...view, revision: data.revision, turnDeadline: data.turnDeadline ?? null,
+            status: view.stage === 'completed' ? 'completed' : 'in_progress' };
           if (view.stage === 'completed') void this.refresh();
           this.table.feed.push(...(data.feed || []).map((feed: GameFeed) => ({ ...feed, cursor: row.cursor, at })));
           this.callbacks.frame(structuredClone(this.table), false);
